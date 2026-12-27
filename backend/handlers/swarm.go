@@ -11,13 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
 )
 
@@ -459,7 +459,7 @@ func validateMediaURL(rawURL, bucketName, swarmID string) error {
 	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return fmt.Errorf("invalid media URL components")
 	}
-	if strings.Contains(parsed.RawPath, "%") || path.Clean(parsed.Path) != parsed.Path {
+	if parsed.RawPath != "" || path.Clean(parsed.Path) != parsed.Path || rawURL != parsed.String() {
 		return fmt.Errorf("invalid media URL path")
 	}
 	expectedPrefix := fmt.Sprintf("/%s/%s/", bucketName, swarmID)
@@ -467,63 +467,15 @@ func validateMediaURL(rawURL, bucketName, swarmID string) error {
 		return fmt.Errorf("media URL does not match swarm reference ID")
 	}
 	filename := strings.TrimPrefix(parsed.Path, expectedPrefix)
-	if filename == "" || strings.Contains(filename, "/") || filename == "." || filename == ".." {
+	if filename == "" || strings.ContainsAny(filename, "/\\") || filename == "." || filename == ".." {
 		return fmt.Errorf("invalid media filename in URL")
 	}
 	return nil
 }
 
-func detectMediaMagic(header []byte) string {
-	if len(header) >= 12 && string(header[4:8]) == "ftyp" {
-		brand := strings.ToLower(string(header[8:12]))
-		switch {
-		case brand == "heic", brand == "heix", brand == "hevc", brand == "hevx":
-			return "image/heic"
-		case brand == "mif1", brand == "msf1":
-			return "image/heif"
-		case brand == "qt  ":
-			return "video/quicktime"
-		case strings.HasPrefix(brand, "3gp"), strings.HasPrefix(brand, "3g2"):
-			return "video/3gpp"
-		case brand == "isom", brand == "iso2", brand == "mp41", brand == "mp42", brand == "m4v ", brand == "avc1", brand == "dash":
-			return "video/mp4"
-		}
-	}
-	if len(header) >= 4 && header[0] == 0x1A && header[1] == 0x45 && header[2] == 0xDF && header[3] == 0xA3 {
-		return "video/webm"
-	}
-	if len(header) >= 12 && string(header[0:4]) == "RIFF" && string(header[8:12]) == "AVI " {
-		return "video/x-msvideo"
-	}
-	if len(header) >= 12 && string(header[0:4]) == "RIFF" && string(header[8:12]) == "WEBP" {
-		return "image/webp"
-	}
-	if len(header) >= 4 && string(header[0:4]) == "OggS" {
-		return "video/ogg"
-	}
-	if len(header) >= 4 && header[0] == 0x00 && header[1] == 0x00 && header[2] == 0x01 && (header[3] == 0xBA || header[3] == 0xB3) {
-		return "video/mpeg"
-	}
-	if len(header) >= 189 && header[0] == 0x47 && header[188] == 0x47 {
-		return "video/mp2t"
-	}
-	return ""
-}
-
 func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
 	if fileHeader.Size > maxFileSize {
 		return fmt.Errorf("file %s is too large (max size is 50MB)", fileHeader.Filename)
-	}
-
-	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-	allowedExtensions := map[string]bool{
-		".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true,
-		".heic": true, ".heif": true,
-		".mp4": true, ".webm": true, ".mov": true, ".avi": true, ".3gp": true, ".mpeg": true,
-		".mpg": true, ".ogv": true, ".ts": true, ".mkv": true, ".m4v": true,
-	}
-	if !allowedExtensions[ext] {
-		return fmt.Errorf("file %s has unsupported extension %s", fileHeader.Filename, ext)
 	}
 
 	file, err := fileHeader.Open()
@@ -532,21 +484,13 @@ func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
 	}
 	defer file.Close()
 
-	// Read the first 512 bytes to detect content type and container magic bytes
+	// Read the first 512 bytes completely to detect content type and container magic bytes.
 	buffer := make([]byte, 512)
-	n, err := file.Read(buffer)
-	if err != nil && err != io.EOF {
+	n, err := io.ReadFull(file, buffer)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return fmt.Errorf("failed to read file %s: %v", fileHeader.Filename, err)
 	}
 
-	contentType := http.DetectContentType(buffer[:n])
-	if allowedImageTypes[contentType] || allowedVideoTypes[contentType] || contentType == "image/webp" {
-		return nil
-	}
-
-	if magicType := detectMediaMagic(buffer[:n]); magicType != "" {
-		return nil
-	}
-
-	return fmt.Errorf("file %s has unsupported type %s (extension: %s)", fileHeader.Filename, contentType, ext)
+	_, _, err = store.ValidateMediaHeader(fileHeader.Filename, buffer[:n])
+	return err
 }

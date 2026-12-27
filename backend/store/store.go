@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -387,80 +385,16 @@ func (s *Store) GetSwarmsBySessionID(ctx context.Context, sessionID string) ([]m
 	return reports, nil
 }
 
-var allowedUploadExtensions = map[string]string{
-	".jpg":  "image/jpeg",
-	".jpeg": "image/jpeg",
-	".png":  "image/png",
-	".gif":  "image/gif",
-	".webp": "image/webp",
-	".heic": "image/heic",
-	".heif": "image/heif",
-	".mp4":  "video/mp4",
-	".m4v":  "video/mp4",
-	".webm": "video/webm",
-	".mkv":  "video/x-matroska",
-	".mov":  "video/quicktime",
-	".avi":  "video/x-msvideo",
-	".mpeg": "video/mpeg",
-	".mpg":  "video/mpeg",
-	".ogv":  "video/ogg",
-	".ts":   "video/mp2t",
-	".3gp":  "video/3gpp",
-}
-
-// isAllowedUploadContent verifies the leading bytes match a supported image or video container.
-func isAllowedUploadContent(header []byte) bool {
-	ct := http.DetectContentType(header)
-	if strings.HasPrefix(ct, "image/") && ct != "image/svg+xml" {
-		return true
-	}
-	if strings.HasPrefix(ct, "video/") {
-		return true
-	}
-	if len(header) >= 12 && string(header[4:8]) == "ftyp" {
-		brand := strings.ToLower(string(header[8:12]))
-		switch {
-		case brand == "heic", brand == "heix", brand == "hevc", brand == "hevx", brand == "mif1", brand == "msf1":
-			return true
-		case brand == "qt  ", brand == "isom", brand == "iso2", brand == "mp41", brand == "mp42", brand == "m4v ", brand == "avc1", brand == "dash":
-			return true
-		case strings.HasPrefix(brand, "3gp"), strings.HasPrefix(brand, "3g2"):
-			return true
-		}
-	}
-	if len(header) >= 4 && header[0] == 0x1A && header[1] == 0x45 && header[2] == 0xDF && header[3] == 0xA3 {
-		return true // EBML (WebM / MKV)
-	}
-	if len(header) >= 12 && string(header[0:4]) == "RIFF" && (string(header[8:12]) == "AVI " || string(header[8:12]) == "WEBP") {
-		return true
-	}
-	if len(header) >= 4 && string(header[0:4]) == "OggS" {
-		return true
-	}
-	if len(header) >= 4 && header[0] == 0x00 && header[1] == 0x00 && header[2] == 0x01 && (header[3] == 0xBA || header[3] == 0xB3) {
-		return true // MPEG-PS / MPEG-1/2
-	}
-	if len(header) >= 189 && header[0] == 0x47 && header[188] == 0x47 {
-		return true // MPEG-TS sync byte every 188 bytes
-	}
-	return false
-}
-
 // UploadToGCS uploads a validated media file to Google Cloud Storage.
 func (s *Store) UploadToGCS(ctx context.Context, swarmID string, file io.Reader, filename string) (string, error) {
-	ext := strings.ToLower(filepath.Ext(filename))
-	contentType, ok := allowedUploadExtensions[ext]
-	if !ok {
-		return "", fmt.Errorf("unsupported file extension: %s", ext)
-	}
-
 	header := make([]byte, 512)
 	n, err := io.ReadFull(file, header)
 	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return "", fmt.Errorf("failed to inspect file header: %w", err)
 	}
-	if !isAllowedUploadContent(header[:n]) {
-		return "", fmt.Errorf("unsupported or spoofed media content for %s", ext)
+	contentType, ext, err := ValidateMediaHeader(filename, header[:n])
+	if err != nil {
+		return "", err
 	}
 
 	uniqueFilename := fmt.Sprintf("%s/%s%s", swarmID, uuid.New().String(), ext)
@@ -469,6 +403,7 @@ func (s *Store) UploadToGCS(ctx context.Context, swarmID string, file io.Reader,
 	obj := s.StorageClient.Bucket(s.BucketName).Object(uniqueFilename)
 	writer := obj.NewWriter(ctx)
 	writer.SetContentType(contentType)
+	// Note: omit SetACL when migrating to Uniform Bucket-Level Access (UBLA) regional buckets in Phase 2.
 	writer.SetACL([]storage.ACLRule{{Entity: storage.AllUsers, Role: storage.RoleReader}})
 
 	reader := io.MultiReader(bytes.NewReader(header[:n]), file)

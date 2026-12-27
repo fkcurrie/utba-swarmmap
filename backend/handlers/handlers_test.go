@@ -846,7 +846,7 @@ func TestConfirmSwarmHandler_RejectsSpoofedUpload(t *testing.T) {
 
 	body := new(bytes.Buffer)
 	writer := multipart.NewWriter(body)
-	_ = writer.WriteField("referenceID", "test-swarm-id")
+	_ = writer.WriteField("referenceID", "44444444-4444-4444-8444-444444444444")
 	_ = writer.WriteField("description", "A test swarm")
 	_ = writer.WriteField("latitude", "43.6532")
 	_ = writer.WriteField("longitude", "-79.3832")
@@ -873,15 +873,17 @@ func TestConfirmSwarmHandler_RejectsSpoofedUpload(t *testing.T) {
 }
 
 func TestConfirmSwarmHandler_RejectsInvalidMediaURLs(t *testing.T) {
+	swarmID := "55555555-5555-4555-8555-555555555555"
 	cases := []struct {
 		name string
 		url  string
 	}{
-		{"evil host", "https://evil.example.com/test-bucket/test-swarm-id/a.jpg"},
-		{"wrong bucket", "https://storage.googleapis.com/other-bucket/test-swarm-id/a.jpg"},
+		{"evil host", "https://evil.example.com/test-bucket/" + swarmID + "/a.jpg"},
+		{"wrong bucket", "https://storage.googleapis.com/other-bucket/" + swarmID + "/a.jpg"},
 		{"wrong swarmID", "https://storage.googleapis.com/test-bucket/other-id/a.jpg"},
-		{"path traversal", "https://storage.googleapis.com/test-bucket/test-swarm-id/../other/a.jpg"},
-		{"query string", "https://storage.googleapis.com/test-bucket/test-swarm-id/a.jpg?foo=bar"},
+		{"path traversal", "https://storage.googleapis.com/test-bucket/" + swarmID + "/../other/a.jpg"},
+		{"backslash path", "https://storage.googleapis.com/test-bucket/" + swarmID + "/a\\b.jpg"},
+		{"query string", "https://storage.googleapis.com/test-bucket/" + swarmID + "/a.jpg?foo=bar"},
 		{"javascript scheme", "javascript:alert(1)"},
 	}
 
@@ -894,7 +896,7 @@ func TestConfirmSwarmHandler_RejectsInvalidMediaURLs(t *testing.T) {
 				BucketName:   "test-bucket",
 			}
 			form := url.Values{}
-			form.Set("referenceID", "test-swarm-id")
+			form.Set("referenceID", swarmID)
 			form.Set("description", "A test swarm")
 			form.Set("latitude", "43.6532")
 			form.Set("longitude", "-79.3832")
