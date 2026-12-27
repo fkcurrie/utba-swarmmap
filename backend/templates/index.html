@@ -1,214 +1,265 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<section class="swarm-hero py-5">
-    <div class="container-xl text-center py-md-4">
-        <div class="swarm-eyebrow d-inline-flex align-items-center gap-2 mb-4">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span>SwarmMap Global Platform</span>
-        </div>
-        <h1 class="swarm-hero-title mx-auto mb-3">
-            One platform for every<br class="d-none d-sm-inline">
-            <span class="swarm-highlight">beekeeping club.</span>
+<section class="sf-hero">
+    <div class="container-xl sf-hero-inner">
+        <p class="sf-eyebrow mb-4">Global Pollinator Rescue Platform</p>
+        <h1 class="sf-display mb-4">
+            Be the next<br>
+            swarm saved.
         </h1>
-        <p class="lead swarm-hero-subtitle mx-auto mb-4">
-            Regional swarm maps, instant collector alerts, and sovereign data &mdash; simple and free for pollinators.
+        <p class="sf-lead mb-5">
+            Every beekeeping club, one quiet platform &mdash; regional data sovereignty, instant collector alerts, and zero map-tile fees.
         </p>
-        <div class="d-flex flex-column flex-sm-row justify-content-center gap-3 mb-4">
-            <button id="reportSwarmBtn" class="btn btn-primary btn-lg px-4 shadow-sm" aria-label="Report a Bee Swarm at your current location">
+        <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+            <button id="reportSwarmBtn" class="btn btn-primary sf-pill-light btn-lg" aria-label="Report a Bee Swarm at your current location">
                 <i class="fa-solid fa-location-dot me-2"></i> Report a Swarm at Your Location
             </button>
-            <button type="button" class="btn btn-dark btn-lg px-4" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
-                <i class="fa-solid fa-globe me-2 text-warning"></i> Launch a Club Hub
+            <button type="button" class="btn sf-pill-ghost btn-lg" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
+                Launch a Club Hub
             </button>
         </div>
-        <nav class="swarm-inline-links d-flex flex-wrap justify-content-center align-items-center gap-2 small text-muted" aria-label="Regional hubs">
-            <a href="/c/toronto-test-club" class="text-decoration-none text-dark fw-semibold">North America</a>
-            <span aria-hidden="true">&middot;</span>
-            <a href="/c/london-test-club" class="text-decoration-none text-dark fw-semibold">Europe</a>
-            <span aria-hidden="true">&middot;</span>
-            <a href="/c/sydney-test-club" class="text-decoration-none text-dark fw-semibold">Asia-Pacific</a>
-            <span aria-hidden="true">&middot;</span>
-            <a href="/login" class="text-decoration-none text-muted">Collector sign in &rarr;</a>
-        </nav>
     </div>
 </section>
 
-<div class="container-xl pb-5">
-    <div class="swarm-map-frame position-relative rounded-4 overflow-hidden border">
-        <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
-        <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
-            <button id="btnRecentre" class="btn btn-light btn-sm shadow-sm fw-bold border">
-                <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
-            </button>
-            <button id="btnRefresh" class="btn btn-light btn-sm shadow-sm fw-bold border">
-                <i class="fa-solid fa-rotate me-1"></i> Refresh
-            </button>
-        </div>
-    </div>
-
-    <aside class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 pt-3 px-1">
-        <h2 id="legendTitle" class="h6 fw-bold text-uppercase tracking-wider text-muted mb-0">
-            <i class="fa-solid fa-circle-info me-2 text-warning"></i>Map Legend
+<section class="sf-band-light py-5">
+    <div class="container-xl py-md-4">
+        <h2 class="sf-section-title mb-5">
+            The one platform<br>
+            every region trusts.
         </h2>
-        <div class="d-flex flex-wrap justify-content-center gap-2" role="list">
-            <div class="legend-item d-flex align-items-center" role="listitem">
-                <span class="legend-color" style="background-color: rgb(232, 65, 24);" aria-hidden="true"></span>
-                <span class="small fw-bold text-uppercase tracking-wider">Reported</span>
-            </div>
-            <div class="legend-item d-flex align-items-center" role="listitem">
-                <span class="legend-color" style="background-color: rgb(251, 197, 49);" aria-hidden="true"></span>
-                <span class="small fw-bold text-uppercase tracking-wider">Verified</span>
-            </div>
-            <div class="legend-item d-flex align-items-center" role="listitem">
-                <span class="legend-color" style="background-color: rgb(255, 140, 0);" aria-hidden="true"></span>
-                <span class="small fw-bold text-uppercase tracking-wider">Claimed</span>
-            </div>
-            <div class="legend-item d-flex align-items-center" role="listitem">
-                <span class="legend-color" style="background-color: rgb(76, 209, 55);" aria-hidden="true"></span>
-                <span class="small fw-bold text-uppercase tracking-wider">Captured</span>
-            </div>
-            <div class="legend-item d-flex align-items-center" role="listitem">
-                <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
-                <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
-            </div>
-        </div>
-    </aside>
-
-    <!-- Club Hub Application Modal -->
-    <div class="modal fade" id="applyOrgModal" tabindex="-1" role="dialog" aria-labelledby="applyOrgModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered" role="document">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
-                <div class="modal-header border-0 pt-4 px-4 pb-0">
-                    <h5 class="modal-title fw-bold" id="applyOrgModalLabel">
-                        <i class="fa-solid fa-globe me-2 text-warning"></i> Launch a Club Hub
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="row g-5">
+            <div class="col-md-4">
+                <div class="sf-region-col">
+                    <span class="sf-region-code">NAM</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">North America</h3>
+                    <p class="text-muted mb-3">Toronto &middot; <code>northamerica-northeast2</code></p>
+                    <a href="/c/toronto-test-club" class="sf-link">Open Toronto hub &rarr;</a>
                 </div>
-                <div class="modal-body p-4">
-                    <form id="applyOrgForm">
-                        <div class="row g-3">
-                            <div class="col-12">
-                                <label for="orgName" class="form-label fw-bold small text-uppercase">Club / Association Name</label>
-                                <input type="text" class="form-control" id="orgName" required maxlength="120" placeholder="e.g. Cotswolds Beekeepers Association">
-                            </div>
-                            <div class="col-md-7">
-                                <label for="orgSlug" class="form-label fw-bold small text-uppercase">Short URL Slug</label>
-                                <input type="text" class="form-control" id="orgSlug" required pattern="[a-z0-9][a-z0-9-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
-                            </div>
-                            <div class="col-md-5">
-                                <label for="orgRegion" class="form-label fw-bold small text-uppercase">Data Region</label>
-                                <select id="orgRegion" class="form-select" required>
-                                    <option value="nam">North America (NAM)</option>
-                                    <option value="eur">Europe (EUR)</option>
-                                    <option value="apj">Asia-Pacific (APJ)</option>
-                                </select>
-                            </div>
-                            <div class="col-12">
-                                <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator Email</label>
-                                <input type="email" class="form-control" id="orgEmail" required placeholder="swarm@yourclub.org">
-                            </div>
-                            <div class="col-md-4">
-                                <label for="orgLat" class="form-label fw-bold small text-uppercase">Latitude</label>
-                                <input type="number" step="any" min="-90" max="90" class="form-control" id="orgLat" required value="43.6532">
-                            </div>
-                            <div class="col-md-4">
-                                <label for="orgLng" class="form-label fw-bold small text-uppercase">Longitude</label>
-                                <input type="number" step="any" min="-180" max="180" class="form-control" id="orgLng" required value="-79.3832">
-                            </div>
-                            <div class="col-md-4">
-                                <label for="orgRadius" class="form-label fw-bold small text-uppercase">Radius (km)</label>
-                                <input type="number" min="1" max="1000" class="form-control" id="orgRadius" required value="50">
-                            </div>
-                        </div>
-                        <div id="applyOrgStatus" class="alert mt-3 mb-0 small" style="display: none;" role="status"></div>
-                    </form>
+            </div>
+            <div class="col-md-4">
+                <div class="sf-region-col">
+                    <span class="sf-region-code">EUR</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Europe</h3>
+                    <p class="text-muted mb-3">Belgium / EU &middot; <code>eur3</code></p>
+                    <a href="/c/london-test-club" class="sf-link">Open London hub &rarr;</a>
                 </div>
-                <div class="modal-footer border-0 px-4 pb-4 pt-0">
-                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="applyOrgForm" class="btn btn-dark fw-bold px-4" id="applyOrgSubmitBtn">Submit Application</button>
+            </div>
+            <div class="col-md-4">
+                <div class="sf-region-col">
+                    <span class="sf-region-code">APJ</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Asia-Pacific</h3>
+                    <p class="text-muted mb-3">Singapore &middot; <code>asia-southeast1</code></p>
+                    <a href="/c/sydney-test-club" class="sf-link">Open Sydney hub &rarr;</a>
                 </div>
             </div>
         </div>
     </div>
+</section>
 
-    <!-- Report Swarm Modal -->
-    <div class="modal fade" id="reportSwarmModal" tabindex="-1" role="dialog" aria-labelledby="reportSwarmModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-            <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
-                <div class="modal-header border-0 pt-4 px-4 pb-0">
-                    <h5 class="modal-title fw-800" id="reportSwarmModalLabel">
-                        <i class="fa-solid fa-bug me-2 text-warning"></i> Report Bee Swarm
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<section class="sf-band-map py-5">
+    <div class="container-xl py-md-3">
+        <div class="d-flex flex-column flex-sm-row align-items-sm-end justify-content-between gap-2 mb-4">
+            <div>
+                <h2 class="h2 fw-bold mb-1">Live Network Map</h2>
+                <p class="text-muted mb-0">Real-time sightings across verified local beekeeping hubs.</p>
+            </div>
+            <a href="/api/organizations" class="sf-link">Club directory JSON &rarr;</a>
+        </div>
+
+        <div class="sf-map-frame position-relative rounded-4 overflow-hidden">
+            <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
+            <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
+                <button id="btnRecentre" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
+                    <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
+                </button>
+                <button id="btnRefresh" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
+                    <i class="fa-solid fa-rotate me-1"></i> Refresh
+                </button>
+            </div>
+        </div>
+
+        <aside class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 pt-4">
+            <h2 id="legendTitle" class="h6 fw-bold text-uppercase tracking-wider text-muted mb-0">
+                <i class="fa-solid fa-circle-info me-2 text-warning"></i>Map Legend
+            </h2>
+            <div class="d-flex flex-wrap justify-content-center gap-2" role="list">
+                <div class="legend-item d-flex align-items-center" role="listitem">
+                    <span class="legend-color" style="background-color: rgb(232, 65, 24);" aria-hidden="true"></span>
+                    <span class="small fw-bold text-uppercase tracking-wider">Reported</span>
                 </div>
-                <div class="modal-body p-4">
-                    <form id="reportSwarmForm">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="reporterName" class="form-label fw-bold small text-uppercase">Your Name</label>
-                                <input type="text" class="form-control" id="reporterName" name="reporterName" required placeholder="Full Name">
-                            </div>
-                            <div class="col-md-6">
-                                <label for="reporterPhone" class="form-label fw-bold small text-uppercase">Phone Number</label>
-                                <input type="tel" class="form-control" id="reporterPhone" name="reporterPhone" required placeholder="Best number to reach you">
-                            </div>
-                            <div class="col-12">
-                                <label for="reporterEmail" class="form-label fw-bold small text-uppercase">Email Address</label>
-                                <input type="email" class="form-control" id="reporterEmail" name="reporterEmail" required placeholder="Email for updates (optional)">
-                            </div>
-                            <div class="col-12">
-                                <label for="intersection" class="form-label fw-bold small text-uppercase">Exact Location</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-location-dot text-danger"></i></span>
-                                    <input type="text" class="form-control border-start-0" id="intersection" name="intersection" required placeholder="Address or description">
-                                </div>
-                                <div id="locationStatus" class="form-text mt-2">
-                                    <i class="fa-solid fa-crosshairs me-1"></i> Detecting your coordinates...
-                                </div>
-                            </div>
-                            <div class="col-12">
-                                <label for="description" class="form-label fw-bold small text-uppercase">Details &amp; Size</label>
-                                <textarea class="form-control" id="description" name="description" rows="3" placeholder="e.g. Football size, 3m up in an apple tree..."></textarea>
-                            </div>
-                            <div class="col-12 mt-2">
-                                <label class="form-label fw-bold small text-uppercase mb-2">Upload Media (Optional)</label>
-                                <div class="d-flex flex-wrap gap-2">
-                                    <input type="file" id="gallery-input" name="media" accept="image/*,video/*" multiple style="display: none;">
-                                    <input type="file" id="camera-input" name="media" accept="image/*" capture="environment" style="display: none;">
-                                    <input type="file" id="video-input" name="media" accept="video/*" capture="environment" style="display: none;">
-                                    <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('gallery-input').click();">
-                                        <i class="fa-solid fa-images me-1 text-warning"></i> Gallery
-                                    </button>
-                                    <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('camera-input').click();">
-                                        <i class="fa-solid fa-camera me-1 text-warning"></i> Camera
-                                    </button>
-                                    <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('video-input').click();">
-                                        <i class="fa-solid fa-video me-1 text-warning"></i> Video
-                                    </button>
-                                </div>
-                                <div class="mt-2">
-                                    <small class="text-muted small">JPG, PNG, MP4, etc. (max 100MB)</small>
-                                </div>
+                <div class="legend-item d-flex align-items-center" role="listitem">
+                    <span class="legend-color" style="background-color: rgb(251, 197, 49);" aria-hidden="true"></span>
+                    <span class="small fw-bold text-uppercase tracking-wider">Verified</span>
+                </div>
+                <div class="legend-item d-flex align-items-center" role="listitem">
+                    <span class="legend-color" style="background-color: rgb(255, 140, 0);" aria-hidden="true"></span>
+                    <span class="small fw-bold text-uppercase tracking-wider">Claimed</span>
+                </div>
+                <div class="legend-item d-flex align-items-center" role="listitem">
+                    <span class="legend-color" style="background-color: rgb(76, 209, 55);" aria-hidden="true"></span>
+                    <span class="small fw-bold text-uppercase tracking-wider">Captured</span>
+                </div>
+                <div class="legend-item d-flex align-items-center" role="listitem">
+                    <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
+                    <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
+                </div>
+            </div>
+        </aside>
+    </div>
+</section>
 
-                                <!-- File management area -->
-                                <div id="fileManagementArea" class="mt-3" style="display: none;">
-                                    <div id="selectedFilesList" class="bg-light rounded border p-2 mb-2" style="max-height: 150px; overflow-y: auto;"></div>
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <span class="badge bg-success" id="totalFileCount">0 files ready</span>
-                                        <button type="button" class="btn btn-sm text-danger" id="clearAllFilesBtn">Clear All</button>
-                                    </div>
+<section class="sf-band-dark py-5">
+    <div class="container-xl py-md-5 text-center">
+        <h2 class="sf-display-sm mx-auto mb-3">
+            Start your club hub<br>
+            in seconds.
+        </h2>
+        <p class="sf-lead mx-auto mb-4">
+            Verified onboarding, sovereign regional storage, always free core.
+        </p>
+        <div class="d-flex flex-column flex-sm-row justify-content-center align-items-center gap-3">
+            <button type="button" class="btn sf-pill-light btn-lg" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
+                Launch a Club Hub
+            </button>
+            <a href="/login" class="sf-link-light">Collector sign in &rarr;</a>
+        </div>
+    </div>
+</section>
+
+<!-- Club Hub Application Modal -->
+<div class="modal fade" id="applyOrgModal" tabindex="-1" role="dialog" aria-labelledby="applyOrgModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
+            <div class="modal-header border-0 pt-4 px-4 pb-0">
+                <h5 class="modal-title fw-bold" id="applyOrgModalLabel">
+                    <i class="fa-solid fa-globe me-2 text-warning"></i> Launch a Club Hub
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="applyOrgForm">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label for="orgName" class="form-label fw-bold small text-uppercase">Club / Association Name</label>
+                            <input type="text" class="form-control" id="orgName" required maxlength="120" placeholder="e.g. Cotswolds Beekeepers Association">
+                        </div>
+                        <div class="col-md-7">
+                            <label for="orgSlug" class="form-label fw-bold small text-uppercase">Short URL Slug</label>
+                            <input type="text" class="form-control" id="orgSlug" required pattern="[a-z0-9][a-z0-9-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
+                        </div>
+                        <div class="col-md-5">
+                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Data Region</label>
+                            <select id="orgRegion" class="form-select" required>
+                                <option value="nam">North America (NAM)</option>
+                                <option value="eur">Europe (EUR)</option>
+                                <option value="apj">Asia-Pacific (APJ)</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator Email</label>
+                            <input type="email" class="form-control" id="orgEmail" required placeholder="swarm@yourclub.org">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="orgLat" class="form-label fw-bold small text-uppercase">Latitude</label>
+                            <input type="number" step="any" min="-90" max="90" class="form-control" id="orgLat" required value="43.6532">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="orgLng" class="form-label fw-bold small text-uppercase">Longitude</label>
+                            <input type="number" step="any" min="-180" max="180" class="form-control" id="orgLng" required value="-79.3832">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="orgRadius" class="form-label fw-bold small text-uppercase">Radius (km)</label>
+                            <input type="number" min="1" max="1000" class="form-control" id="orgRadius" required value="50">
+                        </div>
+                    </div>
+                    <div id="applyOrgStatus" class="alert mt-3 mb-0 small" style="display: none;" role="status"></div>
+                </form>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-0">
+                <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="applyOrgForm" class="btn btn-dark fw-bold px-4 rounded-pill" id="applyOrgSubmitBtn">Submit Application</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Report Swarm Modal -->
+<div class="modal fade" id="reportSwarmModal" tabindex="-1" role="dialog" aria-labelledby="reportSwarmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
+            <div class="modal-header border-0 pt-4 px-4 pb-0">
+                <h5 class="modal-title fw-800" id="reportSwarmModalLabel">
+                    <i class="fa-solid fa-bug me-2 text-warning"></i> Report Bee Swarm
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="reportSwarmForm">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="reporterName" class="form-label fw-bold small text-uppercase">Your Name</label>
+                            <input type="text" class="form-control" id="reporterName" name="reporterName" required placeholder="Full Name">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="reporterPhone" class="form-label fw-bold small text-uppercase">Phone Number</label>
+                            <input type="tel" class="form-control" id="reporterPhone" name="reporterPhone" required placeholder="Best number to reach you">
+                        </div>
+                        <div class="col-12">
+                            <label for="reporterEmail" class="form-label fw-bold small text-uppercase">Email Address</label>
+                            <input type="email" class="form-control" id="reporterEmail" name="reporterEmail" required placeholder="Email for updates (optional)">
+                        </div>
+                        <div class="col-12">
+                            <label for="intersection" class="form-label fw-bold small text-uppercase">Exact Location</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-location-dot text-danger"></i></span>
+                                <input type="text" class="form-control border-start-0" id="intersection" name="intersection" required placeholder="Address or description">
+                            </div>
+                            <div id="locationStatus" class="form-text mt-2">
+                                <i class="fa-solid fa-crosshairs me-1"></i> Detecting your coordinates...
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label for="description" class="form-label fw-bold small text-uppercase">Details &amp; Size</label>
+                            <textarea class="form-control" id="description" name="description" rows="3" placeholder="e.g. Football size, 3m up in an apple tree..."></textarea>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <label class="form-label fw-bold small text-uppercase mb-2">Upload Media (Optional)</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input type="file" id="gallery-input" name="media" accept="image/*,video/*" multiple style="display: none;">
+                                <input type="file" id="camera-input" name="media" accept="image/*" capture="environment" style="display: none;">
+                                <input type="file" id="video-input" name="media" accept="video/*" capture="environment" style="display: none;">
+                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('gallery-input').click();">
+                                    <i class="fa-solid fa-images me-1 text-warning"></i> Gallery
+                                </button>
+                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('camera-input').click();">
+                                    <i class="fa-solid fa-camera me-1 text-warning"></i> Camera
+                                </button>
+                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('video-input').click();">
+                                    <i class="fa-solid fa-video me-1 text-warning"></i> Video
+                                </button>
+                            </div>
+                            <div class="mt-2">
+                                <small class="text-muted small">JPG, PNG, MP4, etc. (max 100MB)</small>
+                            </div>
+
+                            <!-- File management area -->
+                            <div id="fileManagementArea" class="mt-3" style="display: none;">
+                                <div id="selectedFilesList" class="bg-light rounded border p-2 mb-2" style="max-height: 150px; overflow-y: auto;"></div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="badge bg-success" id="totalFileCount">0 files ready</span>
+                                    <button type="button" class="btn btn-sm text-danger" id="clearAllFilesBtn">Clear All</button>
                                 </div>
                             </div>
                         </div>
-                        <input type="hidden" id="latitude" name="latitude">
-                        <input type="hidden" id="longitude" name="longitude">
-                    </form>
-                </div>
-                <div class="modal-footer border-0 p-4">
-                    <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" form="reportSwarmForm" class="btn btn-primary px-4 fw-bold shadow-sm">Submit Report</button>
-                </div>
+                    </div>
+                    <input type="hidden" id="latitude" name="latitude">
+                    <input type="hidden" id="longitude" name="longitude">
+                </form>
+            </div>
+            <div class="modal-footer border-0 p-4">
+                <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="reportSwarmForm" class="btn btn-primary px-4 fw-bold shadow-sm rounded-pill">Submit Report</button>
             </div>
         </div>
     </div>
