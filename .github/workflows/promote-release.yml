@@ -27,6 +27,9 @@ jobs:
       id-token: write
 
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
       - name: Google Auth (WIF)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
@@ -81,8 +84,13 @@ jobs:
               echo "Error: could not resolve canary tag URL for ${PROJECT}"
               exit 1
             fi
-            echo "Smoke-checking canary ${CANARY_URL}/readyz"
-            curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${CANARY_URL}/readyz"
+            echo "Smoke-checking canary ${CANARY_URL}"
+            chmod +x scripts/smoke-check-release.sh
+            CHECK_FLAG="false"
+            if [ "$PROJECT" = "swarmmap-core" ]; then
+              CHECK_FLAG="true"
+            fi
+            CHECK_REGION_REDIRECTS="$CHECK_FLAG" ./scripts/smoke-check-release.sh "$CANARY_URL"
 
             # 2. Shift 10% traffic to canary and verify live endpoints
             gcloud run services update-traffic "$SERVICE" \
@@ -91,12 +99,16 @@ jobs:
             LIVE_URL=$(gcloud run services describe "$SERVICE" \
               --project="$PROJECT" --region="$REGION" \
               --format="value(status.url)" --quiet)
-            curl --retry 3 --retry-all-errors --retry-delay 3 --fail --silent --show-error "${LIVE_URL}/readyz"
-            curl --retry 3 --retry-all-errors --retry-delay 3 --fail --silent --show-error "${LIVE_URL}/api/organizations" > /dev/null
+            CHECK_REGION_REDIRECTS="$CHECK_FLAG" ./scripts/smoke-check-release.sh "$LIVE_URL"
 
             # 3. Promote to 100% traffic
             gcloud run services update-traffic "$SERVICE" \
               --project="$PROJECT" --region="$REGION" \
               --to-latest --quiet
             echo "Promoted ${PROJECT} to 100% (${IMAGE_TAG})"
+          done
+
+          CHECK_CANONICAL_APEX="https://beeswarmmap.org" CHECK_REGION_REDIRECTS=true ./scripts/smoke-check-release.sh "https://www.beeswarmmap.org"
+          for HOST in "https://ca.beeswarmmap.org" "https://be.beeswarmmap.org" "https://sg.beeswarmmap.org"; do
+            ./scripts/smoke-check-release.sh "$HOST"
           done

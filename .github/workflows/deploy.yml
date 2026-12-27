@@ -239,10 +239,13 @@ jobs:
           BE_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format="value(status.url)" --quiet)
           echo "url=$BE_URL" >> "$GITHUB_OUTPUT"
 
-      - name: Readiness Check (/readyz)
+      - name: Readiness & Smoke Matrix (Staging)
         id: health-check
+        env:
+          DEPLOYED_URL: ${{ steps.deploy.outputs.url }}
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${{ steps.deploy.outputs.url }}/readyz"
+          chmod +x scripts/smoke-check-release.sh
+          CHECK_REGION_REDIRECTS=true ./scripts/smoke-check-release.sh "$DEPLOYED_URL"
 
       - name: Install Playwright Browsers
         run: |
@@ -356,6 +359,17 @@ jobs:
               --update-env-vars="^|^GCP_PROJECT_ID=${PROJECT}|GCS_BUCKET_NAME=${PROJECT}-media|FRONTEND_ASSETS_URL=${FE_URL}|GEMINI_PROJECT_ID=${GEMINI_PROJECT_ID}|GEMINI_MODEL=${GEMINI_MODEL}|GEMINI_LOCATION=${GEMINI_LOCATION}|PLATFORM_ADMIN_EMAILS=${PLATFORM_ADMIN_EMAILS}|REGION_HOST_NAM=${REGION_HOST_NAM}|REGION_HOST_EUR=${REGION_HOST_EUR}|REGION_HOST_APJ=${REGION_HOST_APJ}|CANONICAL_HOST=${CANONICAL_HOST}" \
               --quiet
             BE_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format="value(status.url)" --quiet)
-            curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${BE_URL}/readyz"
-            echo "Verified ${PROJECT} (${BE_URL}/readyz)"
+            chmod +x scripts/smoke-check-release.sh
+            CHECK_FLAG="false"
+            if [[ "$PROJECT" == "swarmmap-core" ]]; then
+              CHECK_FLAG="true"
+            fi
+            CHECK_REGION_REDIRECTS="$CHECK_FLAG" ./scripts/smoke-check-release.sh "$BE_URL"
+            echo "Verified ${PROJECT} (${BE_URL})"
+          done
+
+          echo "=== Verifying custom domains & canonical www redirect ==="
+          CHECK_CANONICAL_APEX="https://beeswarmmap.org" CHECK_REGION_REDIRECTS=true ./scripts/smoke-check-release.sh "https://www.beeswarmmap.org"
+          for HOST in "https://ca.beeswarmmap.org" "https://be.beeswarmmap.org" "https://sg.beeswarmmap.org"; do
+            ./scripts/smoke-check-release.sh "$HOST"
           done
