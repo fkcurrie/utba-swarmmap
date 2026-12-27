@@ -102,20 +102,34 @@ func main() {
 	// Initialize services
 	swarmService := service.NewSwarmService(dataStore)
 
-	// Initialize LocationService
-	var locationService handlers.LocationService
+	// Initialize LocationService (wrapped in geohash-rounded cache)
+	var baseLocationService handlers.LocationService
 	mapboxToken := strings.TrimSpace(os.Getenv("MAPBOX_ACCESS_TOKEN"))
-	if mapboxToken != "" {
-		locationService = &handlers.MapboxLocationService{
+	geoapifyKey := strings.TrimSpace(os.Getenv("GEOAPIFY_API_KEY"))
+	switch {
+	case geoapifyKey != "":
+		baseLocationService = &handlers.GeoapifyLocationService{
+			Client: &http.Client{Timeout: 10 * time.Second},
+			APIKey: geoapifyKey,
+		}
+		slog.Info("Using Geoapify Location Service")
+	case mapboxToken != "":
+		baseLocationService = &handlers.MapboxLocationService{
 			Client:      &http.Client{Timeout: 10 * time.Second},
 			AccessToken: mapboxToken,
 		}
 		slog.Info("Using Mapbox Location Service")
-	} else {
-		locationService = &handlers.NominatimLocationService{
+	default:
+		baseLocationService = &handlers.NominatimLocationService{
 			Client: &http.Client{Timeout: 10 * time.Second},
 		}
 		slog.Info("Using Nominatim Location Service")
+	}
+	locationService := &handlers.CachedLocationService{
+		Inner:      baseLocationService,
+		Precision:  7,
+		TTL:        24 * time.Hour,
+		MaxEntries: 1000,
 	}
 
 	frontendAssetsURL := strings.TrimSpace(getEnv("FRONTEND_ASSETS_URL", ""))
