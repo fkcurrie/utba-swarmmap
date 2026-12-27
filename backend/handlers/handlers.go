@@ -25,12 +25,14 @@ type AIService interface {
 type Handlers struct {
 	Store               store.Storer
 	PlatformStore       store.PlatformStorer
+	OrgStore            store.OrgStorer
 	SwarmService        service.SwarmService
 	LocationService     LocationService
 	GitHubService       GitHubService
 	AIService           AIService
 	GoogleOAuthConfig   *oauth2.Config
 	PlatformAdminEmails map[string]bool
+	RegionHosts         map[string]string
 	SiteConfig          models.SiteConfig
 	Version             string
 	BuildDate           string

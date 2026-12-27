@@ -191,16 +191,41 @@ func main() {
 		}
 	}
 
+	// Optional idempotent CLI subcommand to seed the 3 regional test clubs (nam, eur, apj)
+	if len(os.Args) > 1 && os.Args[1] == "seed-test-orgs" {
+		if err := store.SeedTestOrganizations(ctx, dataStore); err != nil {
+			slog.Error("Failed to seed test organizations", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("Seeded 3 regional test clubs (nam, eur, apj)")
+		return
+	}
+	if strings.EqualFold(os.Getenv("SEED_TEST_ORGS"), "true") {
+		if err := store.SeedTestOrganizations(ctx, dataStore); err != nil {
+			slog.Warn("Failed to seed test organizations on startup", "error", err)
+		} else {
+			slog.Info("Seeded 3 regional test clubs (nam, eur, apj)")
+		}
+	}
+
+	regionHosts := map[string]string{
+		"nam": getEnv("REGION_HOST_NAM", ""),
+		"eur": getEnv("REGION_HOST_EUR", ""),
+		"apj": getEnv("REGION_HOST_APJ", ""),
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:               dataStore,
 		PlatformStore:       dataStore,
+		OrgStore:            dataStore,
 		SwarmService:        swarmService,
 		LocationService:     locationService,
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
 		AIService:           aiService,
 		GoogleOAuthConfig:   googleOAuthConfig,
 		PlatformAdminEmails: platformAdminEmails,
+		RegionHosts:         regionHosts,
 		SiteConfig:          siteCfg,
 		Version:             version,
 		BuildDate:           buildDate,
@@ -251,6 +276,9 @@ func main() {
 	mux.HandleFunc("GET /about", h.AboutHandler)
 	mux.HandleFunc("GET /terms", h.TermsHandler)
 	mux.HandleFunc("GET /privacy", h.PrivacyHandler)
+	mux.HandleFunc("GET /c/{slug}", h.OrgSlugRedirectHandler)
+	mux.HandleFunc("GET /api/organizations", h.ListOrganizationsHandler)
+	mux.HandleFunc("GET /api/route_preview", h.RoutePreviewHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
 	mux.HandleFunc("GET /register", h.RegisterPageHandler)

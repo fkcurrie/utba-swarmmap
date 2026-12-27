@@ -69,16 +69,9 @@ func (h *Handlers) PlatformConsoleHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	data := map[string]interface{}{
-		"Title":             "Platform Console",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"Config":            cfg,
-		"AuditLogs":         logs,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-	}
+	data := h.baseTemplateData("Platform Console", session)
+	data["Config"] = cfg
+	data["AuditLogs"] = logs
 	if err := h.Templates.ExecuteTemplate(w, "platform.html", data); err != nil {
 		slog.Error("Error executing platform template", "error", err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)

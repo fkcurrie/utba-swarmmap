@@ -18,15 +18,8 @@ func (h *Handlers) AboutHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups := releasenotes.GroupByMonth(entries)
-	data := map[string]interface{}{
-		"Title":             "About",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              h.getSession(r),
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-		"MonthGroups":       groups,
-	}
+	data := h.baseTemplateData("About", h.getSession(r))
+	data["MonthGroups"] = groups
 	if err := h.Templates.ExecuteTemplate(w, "about.html", data); err != nil {
 		slog.Error("Error executing about template", "error", err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)
