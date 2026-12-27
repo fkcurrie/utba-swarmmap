@@ -217,9 +217,17 @@ func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Reque
 		Username:     user.Email,
 		Role:         user.Role,
 		AuthProvider: authProvider,
+		TokenVersion: user.TokenVersion,
 		ExpiresAt:    time.Now().Add(24 * time.Hour),
 	}
-	sessionID, err := h.Store.CreateSession(r.Context(), session)
+
+	var cookieValue string
+	var err error
+	if h.SessionSigner != nil {
+		cookieValue, err = h.SessionSigner.Sign(&session)
+	} else {
+		cookieValue, err = h.Store.CreateSession(r.Context(), session)
+	}
 	if err != nil {
 		slog.Error("Failed to create session", "error", err, "userID", h.sanitize(user.ID)) // #nosec G706
 		http.Error(w, "Failed to create session", http.StatusInternalServerError)
@@ -228,7 +236,7 @@ func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Reque
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     "session",
-		Value:    sessionID,
+		Value:    cookieValue,
 		Path:     "/",
 		MaxAge:   86400,
 		HttpOnly: true,
@@ -452,7 +460,7 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 // LogoutHandler logs out the user by deleting their session.
 func (h *Handlers) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("session")
-	if err == nil && cookie.Value != "" {
+	if err == nil && cookie.Value != "" && h.SessionSigner == nil {
 		if err := h.Store.DeleteSession(r.Context(), cookie.Value); err != nil {
 			slog.Error("Failed to delete session", "error", err)
 		}

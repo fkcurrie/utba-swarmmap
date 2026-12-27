@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/subtle"
 	"log/slog"
 	"net"
 	"net/http"
@@ -144,7 +145,7 @@ func (h *Handlers) VerifyCSRF(next http.Handler) http.Handler {
 			token = r.FormValue("csrf_token")
 		}
 
-		if token == "" || token != session.CSRFToken {
+		if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(session.CSRFToken)) != 1 {
 			slog.Warn("CSRF token mismatch or missing", "userID", h.sanitize(session.UserID)) // #nosec G706
 			http.Error(w, "Invalid CSRF token", http.StatusForbidden)
 			return
@@ -153,10 +154,47 @@ func (h *Handlers) VerifyCSRF(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// VerifyTokenVersion checks the stateless session's TokenVersion against Firestore
+// on sensitive mutations so revoked sessions are rejected immediately.
+func (h *Handlers) VerifyTokenVersion(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+		if !ok || session == nil {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if h.Store == nil || session.Username == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		user, err := h.Store.GetUserByEmail(r.Context(), session.Username)
+		if err != nil {
+			slog.Error("Failed to verify user token version", "error", err, "userID", h.sanitize(session.UserID)) // #nosec G706
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if user == nil || user.TokenVersion != session.TokenVersion {
+			slog.Warn("Session tokenVersion mismatch; rejecting stale session", "userID", h.sanitize(session.UserID)) // #nosec G706
+			http.Error(w, "Session revoked", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (h *Handlers) getSession(r *http.Request) *models.Session {
 	cookie, err := r.Cookie("session")
-	if err != nil {
+	if err != nil || cookie.Value == "" {
 		return nil
+	}
+
+	if h.SessionSigner != nil {
+		session, err := h.SessionSigner.Verify(cookie.Value)
+		if err != nil {
+			return nil
+		}
+		return session
 	}
 
 	session, err := h.Store.GetSession(r.Context(), cookie.Value)

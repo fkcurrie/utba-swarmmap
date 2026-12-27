@@ -31,6 +31,7 @@ type Handlers struct {
 	GitHubService       GitHubService
 	AIService           AIService
 	GoogleOAuthConfig   *oauth2.Config
+	SessionSigner       *SessionSigner
 	PlatformAdminEmails map[string]bool
 	RegionHosts         map[string]string
 	SiteConfig          models.SiteConfig
