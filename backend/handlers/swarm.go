@@ -344,8 +344,8 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 		BeekeeperNotes string `json:"beekeeperNotes"`
 	}
 
-	// Try to decode JSON first
-	if r.Header.Get("Content-Type") == "application/json" {
+	isJSON := strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type"))), "application/json")
+	if isJSON {
 		if err := json.NewDecoder(r.Body).Decode(&updateReq); err != nil {
 			h.jsonError(w, "Invalid JSON request body", http.StatusBadRequest)
 			return
@@ -367,14 +367,19 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	currentTime := time.Now()
+	trimmedNotes := strings.TrimSpace(updateReq.BeekeeperNotes)
 	err := h.Store.MutateSwarm(r.Context(), updateReq.ID, func(current *models.SwarmReport) ([]firestore.Update, error) {
 		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
 			return nil, errSwarmForbidden
 		}
-		return []firestore.Update{
+		updates := []firestore.Update{
 			{Path: "status", Value: updateReq.Status},
 			{Path: "lastUpdatedTimestamp", Value: currentTime},
-		}, nil
+		}
+		if trimmedNotes != "" {
+			updates = append(updates, firestore.Update{Path: "beekeeperNotes", Value: trimmedNotes})
+		}
+		return updates, nil
 	})
 	if err != nil {
 		switch {
@@ -390,7 +395,7 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	// If it was a form submission, redirect back to dashboard
-	if r.Header.Get("Content-Type") != "application/json" {
+	if !isJSON {
 		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
 		return
 	}

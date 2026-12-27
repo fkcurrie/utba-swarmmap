@@ -1269,7 +1269,7 @@ func TestDeleteSwarmHandler(t *testing.T) {
 func TestPromoteUserHandler(t *testing.T) {
 	mockStore := &MockStore{
 		Users: []models.User{
-			{ID: "test-user-id", Role: "collector"},
+			{ID: "test-user-id", Role: "collector", Status: "approved"},
 		},
 		Sessions: map[string]models.Session{
 			"test-session-id": {UserID: "admin-user", Role: "site_admin", ExpiresAt: time.Now().Add(1 * time.Hour)},

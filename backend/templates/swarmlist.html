@@ -53,7 +53,7 @@
                                     {{if .AssignedCollectorEmail}}
                                         <div class="d-flex flex-column align-items-end gap-1">
                                             <span class="badge bg-info-subtle text-info-emphasis small">Claimed by {{.AssignedCollectorEmail}}</span>
-                                            {{if eq $.User.UserID .AssignedCollectorID}}
+                                            {{if or (eq $.User.UserID .AssignedCollectorID) (eq $.User.Role "collector_admin") (eq $.User.Role "site_admin")}}
                                             <form action="/unclaim_swarm" method="POST">
                                                 <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                                 <input type="hidden" name="swarmID" value="{{.ID}}">
@@ -61,12 +61,14 @@
                                             </form>
                                             {{end}}
                                         </div>
-                                    {{else}}
+                                    {{else if or (eq .DisplayStatus "Reported") (eq .DisplayStatus "Verified")}}
                                         <form action="/claim_swarm" method="POST">
                                             <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                             <input type="hidden" name="swarmID" value="{{.ID}}">
                                             <button type="submit" class="btn btn-sm btn-primary px-3 shadow-sm">Claim</button>
                                         </form>
+                                    {{else}}
+                                        <span class="text-muted small">Closed</span>
                                     {{end}}
                                 </td>
                             </tr>

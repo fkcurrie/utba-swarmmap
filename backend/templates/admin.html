@@ -222,7 +222,7 @@
                                         <tr>
                                             <td class="ps-4" data-label="Intersection">
                                                 <span class="fw-bold d-block">{{.NearestIntersection}}</span>
-                                                <small class="text-muted small">{{slice .ID 0 8}}...</small>
+                                                <small class="text-muted small">{{.ID}}</small>
                                             </td>
                                             <td data-label="Status">
                                                 <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1">

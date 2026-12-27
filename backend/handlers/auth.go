@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -55,7 +57,13 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 	// Limit request body size to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
-	email := r.FormValue("email")
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address == "" {
+		h.renderLoginPageWithError(w, "Invalid email or password")
+		return
+	}
+	email = strings.ToLower(addr.Address)
 	password := r.FormValue("password")
 
 	ctx := r.Context()
@@ -99,7 +107,13 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	// Limit request body size to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
-	email := r.FormValue("email")
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address == "" {
+		h.renderRegisterPageWithError(w, "Please provide a valid email address")
+		return
+	}
+	email = strings.ToLower(addr.Address)
 	password := r.FormValue("password")
 	name := r.FormValue("name")
 	phone := r.FormValue("phone")

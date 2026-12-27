@@ -253,9 +253,16 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	resSpec, _ := orgs.ResolveCountryResidency(preferredCountry)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(org)
+	_ = json.NewEncoder(w).Encode(struct {
+		models.Organization
+		ResolvedResidency orgs.CountryRegionSpec `json:"resolvedResidency"`
+	}{
+		Organization:      org,
+		ResolvedResidency: resSpec,
+	})
 }
 
 // ListResidencyCountriesHandler returns the supported country-to-GCP-region residency registry.

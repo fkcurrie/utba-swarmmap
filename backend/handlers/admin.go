@@ -258,6 +258,28 @@ func (h *Handlers) PromoteUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allUsers, err := h.Store.GetAllUsers(r.Context())
+	if err != nil {
+		slog.Error("Failed to retrieve users before promote", "error", err)
+		http.Error(w, "Failed to retrieve users", http.StatusInternalServerError)
+		return
+	}
+	var target *models.User
+	for i := range allUsers {
+		if allUsers[i].ID == userID {
+			target = &allUsers[i]
+			break
+		}
+	}
+	if target == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+	if target.Status != "approved" {
+		http.Error(w, "User must be approved before changing role", http.StatusConflict)
+		return
+	}
+
 	updates := []firestore.Update{
 		{Path: "role", Value: newRole},
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/orgs"
 )
 
 func (h *Handlers) isPlatformAdmin(session *models.Session) bool {
@@ -82,10 +83,20 @@ func (h *Handlers) PlatformConsoleHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	residencyByCode := make(map[string]orgs.CountryRegionSpec)
+	for _, o := range orgsList {
+		if o.PreferredCountry != "" {
+			if spec, ok := orgs.ResolveCountryResidency(o.PreferredCountry); ok {
+				residencyByCode[o.PreferredCountry] = spec
+			}
+		}
+	}
+
 	data := h.baseTemplateData("Platform Console", session)
 	data["Config"] = cfg
 	data["AuditLogs"] = logs
 	data["Organizations"] = orgsList
+	data["ResidencyByCode"] = residencyByCode
 	if err := h.Templates.ExecuteTemplate(w, "platform.html", data); err != nil {
 		slog.Error("Error executing platform template", "error", err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)
