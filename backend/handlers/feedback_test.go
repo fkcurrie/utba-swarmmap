@@ -71,7 +71,7 @@ func TestFeedbackHandler_Success(t *testing.T) {
 	if mockGitHub.LastTitle != "Test Bug" {
 		t.Errorf("expected title %v, got %v", "Test Bug", mockGitHub.LastTitle)
 	}
-	if mockGitHub.LastLabels[0] != "repo-agent" || mockGitHub.LastLabels[1] != "bug" {
+	if len(mockGitHub.LastLabels) != 1 || mockGitHub.LastLabels[0] != "bug" {
 		t.Errorf("unexpected labels: %v", mockGitHub.LastLabels)
 	}
 }

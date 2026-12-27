@@ -15,12 +15,12 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"cloud.google.com/go/storage"
-	"cloud.google.com/go/vertexai/genai"
 	"github.com/fkcurrie/utba-swarmmap/handlers"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"google.golang.org/genai"
 )
 
 var (
@@ -132,21 +132,25 @@ func main() {
 		slog.Info("GitHub integration configured", "repo", githubRepo)
 	}
 
-	// Initialize AI Service
+	// Initialize AI Service via Google Gen AI SDK (Vertex AI backend, ADC credentials)
 	var aiService handlers.AIService
-	geminiModel := getEnv("GEMINI_MODEL", "gemini-1.5-flash") // Default to a known stable model
-	gcpLocation := getEnv("GCP_LOCATION", "us-central1")
+	geminiProjectID := getEnv("GEMINI_PROJECT_ID", "gca-gke-2025")
+	geminiModel := getEnv("GEMINI_MODEL", "gemini-4-neon")
+	geminiLocation := getEnv("GEMINI_LOCATION", "global")
 
-	aiClient, err := genai.NewClient(ctx, projectID, gcpLocation)
+	aiClient, err := genai.NewClient(ctx, &genai.ClientConfig{
+		Backend:  genai.BackendVertexAI,
+		Project:  geminiProjectID,
+		Location: geminiLocation,
+	})
 	if err != nil {
-		slog.Warn("Failed to initialize Vertex AI client, AI interpretation will be disabled", "error", err)
+		slog.Warn("Failed to initialize Vertex AI Gemini client, AI interpretation will be disabled", "error", err)
 	} else {
-		defer aiClient.Close()
 		aiService = &handlers.VertexAIService{
 			Client: aiClient,
 			Model:  geminiModel,
 		}
-		slog.Info("Vertex AI Gemini service initialized", "model", geminiModel, "location", gcpLocation)
+		slog.Info("Vertex AI Gemini service initialized", "project", geminiProjectID, "model", geminiModel, "location", geminiLocation)
 	}
 
 	// Initialize handlers with dependencies
