@@ -18,8 +18,9 @@ import (
 )
 
 var (
-	orgSlugRegex   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,48}[a-z0-9]$`)
-	allowedRegions = map[string]bool{"nam": true, "eur": true, "apj": true}
+	orgSlugRegex     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,48}[a-z0-9]$`)
+	countryCodeRegex = regexp.MustCompile(`^[A-Z]{2}$`)
+	allowedRegions   = map[string]bool{"nam": true, "eur": true, "apj": true}
 )
 
 func (h *Handlers) regionHost(region string) string {
@@ -117,19 +118,21 @@ func (h *Handlers) RoutePreviewHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type applyOrganizationRequest struct {
-	Slug           string              `json:"slug"`
-	Name           string              `json:"name"`
-	OrgType        string              `json:"orgType"`
-	DataRegion     string              `json:"dataRegion"`
-	ContactEmail   string              `json:"contactEmail"`
-	Lat            float64             `json:"lat"`
-	Lng            float64             `json:"lng"`
-	RadiusKm       float64             `json:"radiusKm"`
-	Timezone       string              `json:"timezone"`
-	Locale         string              `json:"locale"`
-	UnitSystem     string              `json:"unitSystem"`
-	IntakeConfig   models.IntakeConfig `json:"intakeConfig"`
-	TurnstileToken string              `json:"turnstileToken"`
+	Slug             string              `json:"slug"`
+	Name             string              `json:"name"`
+	OrgType          string              `json:"orgType"`
+	DataRegion       string              `json:"dataRegion"`
+	PreferredCountry string              `json:"preferredCountry"`
+	DisableGlobalAI  bool                `json:"disableGlobalAI"`
+	ContactEmail     string              `json:"contactEmail"`
+	Lat              float64             `json:"lat"`
+	Lng              float64             `json:"lng"`
+	RadiusKm         float64             `json:"radiusKm"`
+	Timezone         string              `json:"timezone"`
+	Locale           string              `json:"locale"`
+	UnitSystem       string              `json:"unitSystem"`
+	IntakeConfig     models.IntakeConfig `json:"intakeConfig"`
+	TurnstileToken   string              `json:"turnstileToken"`
 }
 
 // ApplyOrganizationHandler accepts a public onboarding request for a new club/organisation
@@ -172,6 +175,11 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 	region := strings.ToLower(strings.TrimSpace(req.DataRegion))
 	if !allowedRegions[region] {
 		h.jsonError(w, "Invalid dataRegion (must be nam, eur, or apj)", http.StatusBadRequest)
+		return
+	}
+	preferredCountry := strings.ToUpper(strings.TrimSpace(req.PreferredCountry))
+	if preferredCountry != "" && !countryCodeRegex.MatchString(preferredCountry) {
+		h.jsonError(w, "Invalid preferredCountry (must be a 2-letter ISO code)", http.StatusBadRequest)
 		return
 	}
 	addr, err := mail.ParseAddress(strings.TrimSpace(req.ContactEmail))
@@ -220,8 +228,10 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 		Slug:          slug,
 		Name:          name,
 		OrgType:       orgType,
-		Status:        "pending",
-		DataRegion:    region,
+		Status:           "pending",
+		DataRegion:       region,
+		PreferredCountry: preferredCountry,
+		DisableGlobalAI:  req.DisableGlobalAI,
 		DefaultCenter: models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
 		DefaultZoom:   11,
 		Timezone:      tz,
@@ -267,12 +277,14 @@ func (h *Handlers) OrgIntakeConfigHandler(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"slug":         org.Slug,
-		"name":         org.Name,
-		"dataRegion":   org.DataRegion,
-		"locale":       org.Locale,
-		"timezone":     org.Timezone,
-		"unitSystem":   org.UnitSystem,
-		"intakeConfig": org.IntakeConfig,
+		"slug":             org.Slug,
+		"name":             org.Name,
+		"dataRegion":       org.DataRegion,
+		"preferredCountry": org.PreferredCountry,
+		"disableGlobalAI":  org.DisableGlobalAI,
+		"locale":           org.Locale,
+		"timezone":         org.Timezone,
+		"unitSystem":       org.UnitSystem,
+		"intakeConfig":     org.IntakeConfig,
 	})
 }

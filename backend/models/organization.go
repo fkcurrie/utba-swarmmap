@@ -34,8 +34,10 @@ type Organization struct {
 	OrgType       string          `firestore:"orgType" json:"orgType"`
 	ParentOrgID   string          `firestore:"parentOrgID,omitempty" json:"parentOrgID,omitempty"`
 	Status        string          `firestore:"status" json:"status"` // "pending" | "verified" | "suspended"
-	IsTest        bool            `firestore:"isTest,omitempty" json:"isTest,omitempty"`
-	DataRegion    string          `firestore:"dataRegion" json:"dataRegion"` // "nam" | "eur" | "apj"
+	IsTest           bool            `firestore:"isTest,omitempty" json:"isTest,omitempty"`
+	DataRegion       string          `firestore:"dataRegion" json:"dataRegion"` // "nam" | "eur" | "apj"
+	PreferredCountry string          `firestore:"preferredCountry,omitempty" json:"preferredCountry,omitempty"`
+	DisableGlobalAI  bool            `firestore:"disableGlobalAI,omitempty" json:"disableGlobalAI,omitempty"`
 	DefaultCenter GeoPoint        `firestore:"defaultCenter" json:"defaultCenter"`
 	DefaultZoom   int             `firestore:"defaultZoom" json:"defaultZoom"`
 	Timezone      string          `firestore:"timezone" json:"timezone"`
