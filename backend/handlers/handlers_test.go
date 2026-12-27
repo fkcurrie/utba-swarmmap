@@ -842,27 +842,38 @@ func TestConfirmSwarmHandler_URLEncoded(t *testing.T) {
 }
 
 func TestConfirmSwarmHandler_InvalidReferenceID(t *testing.T) {
-	mockStore := &MockStore{}
-	h := &Handlers{
-		Store:        mockStore,
-		SwarmService: service.NewSwarmService(mockStore),
-	}
+	for _, tc := range []struct {
+		name string
+		ref  string
+	}{
+		{"not a uuid", "not-a-valid-uuid"},
+		{"uppercase uuid", "33333333-3333-4333-8333-33333333333A"},
+		{"braced uuid", "{33333333-3333-4333-8333-333333333333}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockStore := &MockStore{}
+			h := &Handlers{
+				Store:        mockStore,
+				SwarmService: service.NewSwarmService(mockStore),
+			}
 
-	form := url.Values{}
-	form.Set("referenceID", "not-a-valid-uuid")
-	form.Set("description", "A test swarm")
-	form.Set("latitude", "43.6532")
-	form.Set("longitude", "-79.3832")
-	form.Set("intersection", "Yonge & Bloor")
+			form := url.Values{}
+			form.Set("referenceID", tc.ref)
+			form.Set("description", "A test swarm")
+			form.Set("latitude", "43.6532")
+			form.Set("longitude", "-79.3832")
+			form.Set("intersection", "Yonge & Bloor")
 
-	req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	rr := httptest.NewRecorder()
-	h.ConfirmSwarmHandler(rr, req)
+			rr := httptest.NewRecorder()
+			h.ConfirmSwarmHandler(rr, req)
 
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 Bad Request for invalid referenceID, got %d: %s", rr.Code, rr.Body.String())
+			if rr.Code != http.StatusBadRequest {
+				t.Errorf("%s: expected 400 Bad Request, got %d: %s", tc.name, rr.Code, rr.Body.String())
+			}
+		})
 	}
 }
 
