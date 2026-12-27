@@ -35,6 +35,7 @@ type CollectionRef interface {
 // DocumentRef is an interface for a Firestore document reference.
 type DocumentRef interface {
 	Get(ctx context.Context) (DocumentSnapshot, error)
+	Create(ctx context.Context, data interface{}) (*firestore.WriteResult, error)
 	Set(ctx context.Context, data interface{}, opts ...firestore.SetOption) (*firestore.WriteResult, error)
 	Update(ctx context.Context, updates []firestore.Update, opts ...firestore.Precondition) (*firestore.WriteResult, error)
 	Delete(ctx context.Context, opts ...firestore.Precondition) (*firestore.WriteResult, error)
@@ -154,6 +155,10 @@ func (w *DocumentRefWrapper) Get(ctx context.Context) (DocumentSnapshot, error) 
 		return nil, err
 	}
 	return &DocumentSnapshotWrapper{Snap: snap}, nil
+}
+
+func (w *DocumentRefWrapper) Create(ctx context.Context, data interface{}) (*firestore.WriteResult, error) {
+	return w.Doc.Create(ctx, data)
 }
 
 func (w *DocumentRefWrapper) Set(ctx context.Context, data interface{}, opts ...firestore.SetOption) (*firestore.WriteResult, error) {

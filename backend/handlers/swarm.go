@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
 )
 
@@ -150,11 +152,17 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate reference ID
-	swarmID := r.FormValue("referenceID")
-	if swarmID == "" {
+	rawSwarmID := r.FormValue("referenceID")
+	if rawSwarmID == "" {
 		h.jsonError(w, "Reference ID is required", http.StatusBadRequest)
 		return
 	}
+	parsedID, err := uuid.Parse(rawSwarmID)
+	if err != nil || rawSwarmID != parsedID.String() {
+		h.jsonError(w, "Invalid reference ID", http.StatusBadRequest)
+		return
+	}
+	swarmID := parsedID.String()
 
 	// Validate required fields
 	description := r.FormValue("description")
@@ -184,29 +192,6 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	reporterSessionID := r.FormValue("reporterSessionId")
 	mediaURLs := r.Form["mediaURLs"]
 
-	// Handle file uploads
-	form := r.MultipartForm
-	if form != nil && form.File != nil {
-		for _, files := range form.File {
-			for _, fileHeader := range files {
-				file, err := fileHeader.Open()
-				if err != nil {
-					slog.Error("Error opening uploaded file", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
-				}
-				url, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
-				if closeErr := file.Close(); closeErr != nil {
-					slog.Warn("Failed to close file", "error", closeErr)
-				}
-				if err != nil {
-					slog.Error("Error uploading file to GCS", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
-				}
-				mediaURLs = append(mediaURLs, url)
-			}
-		}
-	}
-
 	now := time.Now()
 	report := models.SwarmReport{
 		ID:                   swarmID,
@@ -225,10 +210,52 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		ReporterSessionID:    reporterSessionID,
 	}
 
+	// Reserve the swarm document before uploading multipart blobs so duplicate
+	// referenceID attempts return 409 without creating orphaned GCS objects.
 	if err := h.Store.CreateSwarm(r.Context(), report); err != nil {
+		if errors.Is(err, store.ErrAlreadyExists) {
+			h.jsonError(w, "Swarm report already exists", http.StatusConflict)
+			return
+		}
 		slog.Error("Error creating swarm in store", "error", err)
 		h.jsonError(w, "Failed to save report", http.StatusInternalServerError)
 		return
+	}
+
+	// Handle direct file uploads after reserving the document
+	uploadedAny := false
+	form := r.MultipartForm
+	if form != nil && form.File != nil {
+		for _, files := range form.File {
+			for _, fileHeader := range files {
+				file, err := fileHeader.Open()
+				if err != nil {
+					slog.Error("Error opening uploaded file", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
+					continue
+				}
+				url, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
+				if closeErr := file.Close(); closeErr != nil {
+					slog.Warn("Failed to close file", "error", closeErr)
+				}
+				if err != nil {
+					slog.Error("Error uploading file to GCS", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
+					continue
+				}
+				mediaURLs = append(mediaURLs, url)
+				uploadedAny = true
+			}
+		}
+	}
+
+	if uploadedAny {
+		report.ReportedMediaURLs = mediaURLs
+		if err := h.Store.UpdateSwarm(r.Context(), swarmID, []firestore.Update{
+			{Path: "reportedMediaURLs", Value: mediaURLs},
+		}); err != nil {
+			slog.Error("Error updating swarm media URLs", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			h.jsonError(w, "Failed to save uploaded media", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

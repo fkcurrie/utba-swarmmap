@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -252,10 +253,16 @@ func (s *Store) DeleteSession(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// CreateSwarm creates a new swarm report in Firestore.
+// ErrAlreadyExists is returned when creating a document whose ID already exists.
+var ErrAlreadyExists = errors.New("document already exists")
+
+// CreateSwarm creates a new swarm report in Firestore without overwriting existing reports.
 func (s *Store) CreateSwarm(ctx context.Context, swarm models.SwarmReport) error {
-	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarm.ID).Set(ctx, swarm)
+	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarm.ID).Create(ctx, swarm)
 	if err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			return fmt.Errorf("failed to create swarm: %w", ErrAlreadyExists)
+		}
 		return fmt.Errorf("failed to create swarm: %w", err)
 	}
 	return nil
