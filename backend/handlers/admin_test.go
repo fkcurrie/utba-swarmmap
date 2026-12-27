@@ -7,6 +7,8 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,5 +77,74 @@ func TestCollectorAdminHandler(t *testing.T) {
 
 	if status := rr.Code; status != http.StatusOK {
 		t.Errorf("handler returned wrong status code: got %v want %v", status, http.StatusOK)
+	}
+}
+
+func TestBootstrapHandler_DisabledWithoutToken(t *testing.T) {
+	mockStore := &MockStore{}
+	h := &Handlers{Store: mockStore}
+
+	req := httptest.NewRequest(http.MethodPost, "/bootstrap", nil)
+	rr := httptest.NewRecorder()
+	h.BootstrapHandler(rr, req)
+
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("expected 404 when BootstrapToken is empty, got %d", rr.Code)
+	}
+}
+
+func TestBootstrapHandler_RequiresValidTokenAndRunsOnce(t *testing.T) {
+	tmpl, err := template.New("bootstrap.html").Parse("<html>{{.Success}}{{.Error}}</html>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mockStore := &MockStore{}
+	h := &Handlers{
+		Store:          mockStore,
+		Templates:      tmpl,
+		BootstrapToken: "test-secret-bootstrap-token",
+	}
+
+	// Wrong token rejected.
+	badForm := url.Values{
+		"name":            {"Admin"},
+		"email":           {"admin@example.com"},
+		"bootstrap_token": {"wrong-token"},
+	}
+	badReq := httptest.NewRequest(http.MethodPost, "/bootstrap", strings.NewReader(badForm.Encode()))
+	badReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badRR := httptest.NewRecorder()
+	h.BootstrapHandler(badRR, badReq)
+	if badRR.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for wrong token, got %d", badRR.Code)
+	}
+	if len(mockStore.Users) != 0 {
+		t.Fatalf("expected no users created, got %d", len(mockStore.Users))
+	}
+
+	// Valid token creates the initial site_admin.
+	okForm := url.Values{
+		"name":            {"Admin"},
+		"email":           {"admin@example.com"},
+		"bootstrap_token": {"test-secret-bootstrap-token"},
+	}
+	okReq := httptest.NewRequest(http.MethodPost, "/bootstrap", strings.NewReader(okForm.Encode()))
+	okReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	okRR := httptest.NewRecorder()
+	h.BootstrapHandler(okRR, okReq)
+	if okRR.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid bootstrap, got %d: %s", okRR.Code, okRR.Body.String())
+	}
+	if len(mockStore.Users) != 1 || mockStore.Users[0].Role != "site_admin" {
+		t.Fatalf("expected single site_admin user, got %+v", mockStore.Users)
+	}
+
+	// Second attempt fails closed with 403.
+	dupReq := httptest.NewRequest(http.MethodPost, "/bootstrap", strings.NewReader(okForm.Encode()))
+	dupReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	dupRR := httptest.NewRecorder()
+	h.BootstrapHandler(dupRR, dupReq)
+	if dupRR.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on second bootstrap attempt, got %d", dupRR.Code)
 	}
 }

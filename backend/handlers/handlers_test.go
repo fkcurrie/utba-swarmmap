@@ -19,16 +19,18 @@ import (
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
 
 // MockStore is a mock implementation of the Storer interface for testing.
 type MockStore struct {
-	Swarms      []models.SwarmReport
-	Users       []models.User
-	Sessions    map[string]models.Session
-	ReturnError bool
+	Swarms       []models.SwarmReport
+	Users        []models.User
+	Sessions     map[string]models.Session
+	Bootstrapped bool
+	ReturnError  bool
 }
 
 func (m *MockStore) GetUserByEmail(_ context.Context, email string) (*models.User, error) {
@@ -98,6 +100,19 @@ func (m *MockStore) CreateUser(_ context.Context, user models.User) (string, err
 		return "", http.ErrHandlerTimeout
 	}
 	user.ID = "new-user-id"
+	m.Users = append(m.Users, user)
+	return user.ID, nil
+}
+
+func (m *MockStore) BootstrapAdmin(_ context.Context, user models.User) (string, error) {
+	if m.ReturnError {
+		return "", http.ErrHandlerTimeout
+	}
+	if m.Bootstrapped {
+		return "", store.ErrAlreadyBootstrapped
+	}
+	m.Bootstrapped = true
+	user.ID = "bootstrap-admin-id"
 	m.Users = append(m.Users, user)
 	return user.ID, nil
 }

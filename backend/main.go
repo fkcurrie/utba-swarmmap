@@ -149,6 +149,11 @@ func main() {
 		slog.Info("Vertex AI Gemini service initialized", "model", geminiModel, "location", gcpLocation)
 	}
 
+	bootstrapToken := strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN"))
+	if bootstrapToken == "" {
+		slog.Info("BOOTSTRAP_TOKEN is not set; /bootstrap endpoint is disabled")
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:             dataStore,
@@ -162,6 +167,7 @@ func main() {
 		Templates:         templates,
 		FrontendAssetsURL: frontendAssetsURL,
 		MapboxToken:       mapboxToken,
+		BootstrapToken:    bootstrapToken,
 		GithubToken:       githubToken,
 		GithubRepo:        githubRepo,
 	}
@@ -224,8 +230,10 @@ func main() {
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
 	mux.Handle("POST /api/feedback", h.WithSession(h.VerifyCSRF(http.HandlerFunc(h.FeedbackHandler))))
 	mux.Handle("GET /api/visits", h.RequireAuth(h.RequireRole("site_admin", http.HandlerFunc(h.VisitsAPIHandler))))
-	mux.HandleFunc("GET /bootstrap", h.BootstrapHandler)
-	mux.HandleFunc("POST /bootstrap", h.BootstrapHandler)
+	if bootstrapToken != "" {
+		mux.HandleFunc("GET /bootstrap", h.BootstrapHandler)
+		mux.HandleFunc("POST /bootstrap", h.BootstrapHandler)
+	}
 
 	// Authenticated routes
 	mux.Handle("GET /dashboard", h.RequireAuth(http.HandlerFunc(h.DashboardHandler)))

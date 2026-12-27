@@ -3,6 +3,8 @@
 package handlers
 
 import (
+	"crypto/subtle"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/store"
 )
 
 func (h *Handlers) AdminHandler(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +101,11 @@ func (h *Handlers) AdminHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
+	if h.BootstrapToken == "" {
+		http.NotFound(w, r)
+		return
+	}
+
 	ctx := r.Context()
 	allUsers, err := h.Store.GetAllUsers(ctx)
 	if err != nil {
@@ -106,10 +114,10 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Safety check: Disable bootstrap if at least one site_admin exists
+	// Safety check: Disable bootstrap if at least one site_admin already exists
 	for _, user := range allUsers {
 		if user.Role == "site_admin" {
-			slog.Warn("Bootstrap attempted but site_admin already exists", "adminEmail", h.sanitize(user.Email))
+			slog.Warn("Bootstrap attempted but site_admin already exists")
 			http.Error(w, "Bootstrap is disabled because an administrator already exists.", http.StatusForbidden)
 			return
 		}
@@ -131,6 +139,16 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Handle POST
 	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024) // Limit body to 1MB
+	submittedToken := r.FormValue("bootstrap_token")
+	if submittedToken == "" {
+		submittedToken = r.Header.Get("X-Bootstrap-Token")
+	}
+	if subtle.ConstantTimeCompare([]byte(submittedToken), []byte(h.BootstrapToken)) != 1 {
+		slog.Warn("Bootstrap rejected due to invalid token")
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	name := r.FormValue("name")
 	email := r.FormValue("email")
 
@@ -157,14 +175,18 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:     time.Now(),
 	}
 
-	_, err = h.Store.CreateUser(ctx, newUser)
+	userID, err := h.Store.BootstrapAdmin(ctx, newUser)
 	if err != nil {
-		slog.Error("Failed to create bootstrap admin", "error", err, "email", h.sanitize(email)) // #nosec G706
+		if errors.Is(err, store.ErrAlreadyBootstrapped) {
+			http.Error(w, "Bootstrap is disabled because an administrator already exists.", http.StatusForbidden)
+			return
+		}
+		slog.Error("Failed to create bootstrap admin", "error", err)
 		http.Error(w, "Failed to create admin user", http.StatusInternalServerError)
 		return
 	}
 
-	slog.Info("INITIAL ADMIN BOOTSTRAPPED", "name", h.sanitize(name), "email", h.sanitize(email)) // #nosec G706
+	slog.Info("Initial admin bootstrapped", "userID", h.sanitize(userID)) // #nosec G706
 
 	err = h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
 		"Title":             "Bootstrap Admin",

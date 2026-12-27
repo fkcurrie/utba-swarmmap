@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -28,6 +29,7 @@ type Storer interface {
 	GetUserByVerificationToken(ctx context.Context, token string) (*models.User, error)
 	GetUserByResetToken(ctx context.Context, token string) (*models.User, error)
 	CreateUser(ctx context.Context, user models.User) (string, error)
+	BootstrapAdmin(ctx context.Context, user models.User) (string, error)
 	GetSession(ctx context.Context, sessionID string) (*models.Session, error)
 	CreateSession(ctx context.Context, session models.Session) (string, error)
 	DeleteSession(ctx context.Context, sessionID string) error
@@ -73,7 +75,46 @@ const (
 	usersCollection    = "users"
 	sessionsCollection = "sessions"
 	visitsCollection   = "visits"
+	metaCollection     = "meta"
+	bootstrapDocID     = "bootstrap"
 )
+
+// ErrAlreadyBootstrapped is returned when initial admin bootstrap has already run.
+var ErrAlreadyBootstrapped = errors.New("bootstrap already completed")
+
+// BootstrapAdmin atomically creates the initial site_admin guarded by a sentinel document.
+func (s *Store) BootstrapAdmin(ctx context.Context, user models.User) (string, error) {
+	var createdUserID string
+	err := s.FirestoreClient.RunTransaction(ctx, func(_ context.Context, tx Transaction) error {
+		sentinelRef := s.FirestoreClient.Collection(metaCollection).Doc(bootstrapDocID)
+		snap, err := tx.Get(sentinelRef)
+		if err != nil && status.Code(err) != codes.NotFound {
+			return err
+		}
+		if snap != nil && snap.Exists() {
+			return ErrAlreadyBootstrapped
+		}
+
+		userID := uuid.New().String()
+		userRef := s.FirestoreClient.Collection(usersCollection).Doc(userID)
+		if err := tx.Set(userRef, user); err != nil {
+			return err
+		}
+		if err := tx.Set(sentinelRef, map[string]interface{}{
+			"completed":   true,
+			"adminUserID": userID,
+			"createdAt":   time.Now().UTC(),
+		}); err != nil {
+			return err
+		}
+		createdUserID = userID
+		return nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to bootstrap admin: %w", err)
+	}
+	return createdUserID, nil
+}
 
 // TrackVisit records a unique visitor for the current day.
 func (s *Store) TrackVisit(ctx context.Context, visitorID string) error {

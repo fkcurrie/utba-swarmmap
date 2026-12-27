@@ -32,6 +32,7 @@ type Handlers struct {
 	Templates         *template.Template
 	FrontendAssetsURL string
 	MapboxToken       string
+	BootstrapToken    string
 	GithubToken       string
 	GithubRepo        string
 }
