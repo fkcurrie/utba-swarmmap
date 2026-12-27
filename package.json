@@ -27,13 +27,13 @@
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.50.0",
     "eslint": "^10.2.0",
     "globals": "^17.4.0",
     "htmlhint": "^1.9.2",
-    "markdownlint-cli": "^0.48.0",
+    "markdownlint-cli": "^0.50.1",
     "prettier": "^3.8.1",
     "stylelint": "^17.6.0",
-    "stylelint-config-standard": "^40.0.0",
-    "@playwright/test": "^1.50.0"
+    "stylelint-config-standard": "^40.0.0"
   }
 }

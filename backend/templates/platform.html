@@ -16,11 +16,11 @@
             <form action="/platform/config" method="POST">
                 {{if .User}}<input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">{{end}}
                 <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" id="pauseIntake" name="pauseIntake" {{if .Config.PauseIntake}}checked{{end}}>
+                    <input class="form-check-input" type="checkbox" id="pauseIntake" name="pauseIntake" data-initial="{{.Config.PauseIntake}}">
                     <label class="form-check-label" for="pauseIntake">Pause public swarm intake</label>
                 </div>
                 <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" id="disableAI" name="disableAI" {{if .Config.DisableAI}}checked{{end}}>
+                    <input class="form-check-input" type="checkbox" id="disableAI" name="disableAI" data-initial="{{.Config.DisableAI}}">
                     <label class="form-check-label" for="disableAI">Disable AI feedback / lookalike calls</label>
                 </div>
                 <div class="mb-3">
@@ -62,5 +62,14 @@
         </div>
     </div>
 </div>
+
+<script>
+    ['pauseIntake', 'disableAI'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && el.getAttribute('data-initial') === 'true') {
+            el.checked = true;
+        }
+    });
+</script>
 
 {{template "footer.html" .}}

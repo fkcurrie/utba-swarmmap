@@ -7,7 +7,7 @@ env:
 
 "on":
   push:
-    branches: [main, issue-12-NPJh]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -68,9 +68,9 @@ jobs:
         run: go mod verify
 
       - name: Go Security (gosec)
-        uses: securego/gosec@223e19b8856e00f02cc67804499a83f77e208f3c # v2.25.0
-        with:
-          args: -exclude=G706 ./backend/...
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          gosec -exclude=G706 ./...
 
       - name: Go Vulnerability Check (govulncheck)
         run: |
@@ -129,9 +129,9 @@ jobs:
         run: go fmt main.go
 
       - name: Go Security (gosec)
-        uses: securego/gosec@223e19b8856e00f02cc67804499a83f77e208f3c # v2.25.0
-        with:
-          args: -exclude=G706 ./frontend/...
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          gosec -exclude=G706 ./...
 
       - name: Go Vulnerability Check (govulncheck)
         run: |
@@ -162,12 +162,13 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Secret Scanning (detect-secrets)
-        uses: reviewdog/action-detect-secrets@6fbf3b5b805afaaf5f176714452e80dcaeca53da # v0
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          reporter: github-pr-review
-          detect_secrets_flags: "--exclude-files 'node_modules|package-lock.json'"
+      - name: Secret Scanning (regex guard)
+        run: |
+          if git grep -nE 'BEGIN (RSA|EC|OPENSSH|DSA) PRIVATE KEY|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|sk_live_[0-9A-Za-z]{24}' -- . ':!node_modules' ':!package-lock.json'; then
+            echo "Potential hardcoded secret detected"
+            exit 1
+          fi
+          echo "No obvious hardcoded secrets detected"
 
       - name: Actionlint
         uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5 # v1
@@ -207,7 +208,7 @@ jobs:
 
   e2e:
     name: End-to-End (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout Code

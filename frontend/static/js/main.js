@@ -58,337 +58,325 @@ document.addEventListener('DOMContentLoaded', function () {
 
     map.addControl(new mapLib.NavigationControl());
 
-      map.on('load', () => {
-        // Initialize sources and layers
-        map.addSource('swarms', {
-          type: 'geojson',
-          data: { type: 'FeatureCollection', features: [] },
-          cluster: true,
-          clusterMaxZoom: 14,
-          clusterRadius: 50,
-        });
-
-        // Cluster layers
-        map.addLayer({
-          id: 'clusters',
-          type: 'circle',
-          source: 'swarms',
-          filter: ['has', 'point_count'],
-          paint: {
-            'circle-color': [
-              'step',
-              ['get', 'point_count'],
-              '#51bbd6',
-              10,
-              '#f1f075',
-              30,
-              '#f28cb1',
-            ],
-            'circle-radius': [
-              'step',
-              ['get', 'point_count'],
-              20,
-              10,
-              30,
-              30,
-              40,
-            ],
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#fff',
-          },
-        });
-
-        map.addLayer({
-          id: 'cluster-count',
-          type: 'symbol',
-          source: 'swarms',
-          filter: ['has', 'point_count'],
-          layout: {
-            'text-field': '{point_count_abbreviated}',
-            'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-            'text-size': 12,
-          },
-        });
-
-        // Unclustered points
-        map.addLayer({
-          id: 'unclustered-point',
-          type: 'circle',
-          source: 'swarms',
-          filter: ['!', ['has', 'point_count']],
-          paint: {
-            'circle-color': [
-              'match',
-              ['get', 'displayStatus'],
-              'Verified',
-              '#fbc531',
-              'Claimed',
-              '#ff8c00',
-              'Captured',
-              '#4cd137',
-              'Archived',
-              '#487eb0',
-              '#e84118', // Default Red-Orange for Reported
-            ],
-            'circle-radius': 10,
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#fff',
-          },
-        });
-
-        // Click on cluster to zoom in
-        map.on('click', 'clusters', (e) => {
-          const features = map.queryRenderedFeatures(e.point, {
-            layers: ['clusters'],
-          });
-          const clusterId = features[0].properties.cluster_id;
-          map
-            .getSource('swarms')
-            .getClusterExpansionZoom(clusterId, (err, zoom) => {
-              if (err) return;
-              map.easeTo({
-                center: features[0].geometry.coordinates,
-                zoom: zoom,
-              });
-            });
-        });
-
-        // Click on unclustered point to show popup
-        map.on('click', 'unclustered-point', (e) => {
-          const coordinates = e.features[0].geometry.coordinates.slice();
-          const swarm = e.features[0].properties;
-
-          // Ensure that if the map is zoomed out such that multiple
-          // copies of the feature are visible, the popup appears
-          // over the copy being pointed to.
-          while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
-            coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
-          }
-
-          // Helper to parse potential stringified JSON from Mapbox properties
-          const parseProp = (prop) => {
-            if (typeof prop === 'string') {
-              try {
-                const parsed = JSON.parse(prop);
-                return Array.isArray(parsed) ? parsed : [];
-              } catch {
-                return [];
-              }
-            }
-            return Array.isArray(prop) ? prop : [];
-          };
-
-          const isLocalPage =
-            window.location.hostname === 'localhost' ||
-            window.location.hostname === '127.0.0.1';
-          const isSafeMediaURL = (raw) => {
-            if (typeof raw !== 'string') return false;
-            try {
-              const parsed = new URL(raw);
-              if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
-                return true;
-              }
-              return (
-                isLocalPage &&
-                parsed.protocol === 'http:' &&
-                (parsed.hostname === 'localhost' ||
-                  parsed.hostname === '127.0.0.1')
-              );
-            } catch {
-              return false;
-            }
-          };
-
-          const allMedia = [
-            ...parseProp(swarm.reportedMediaURLs),
-            ...parseProp(swarm.capturedMediaURLs),
-            ...parseProp(swarm.mediaURLs),
-          ].filter(isSafeMediaURL);
-
-          const popupContent = document.createElement('div');
-          popupContent.className = 'swarm-popup';
-
-          const statusHeading = document.createElement('h6');
-          statusHeading.className = 'mb-1';
-          const statusStrong = document.createElement('strong');
-          statusStrong.textContent = swarm.displayStatus || '';
-          statusHeading.appendChild(statusStrong);
-          popupContent.appendChild(statusHeading);
-
-          const locP = document.createElement('p');
-          locP.className = 'mb-1 text-muted small';
-          const locIcon = document.createElement('i');
-          locIcon.className = 'fa-solid fa-location-dot me-1';
-          locP.appendChild(locIcon);
-          locP.appendChild(
-            document.createTextNode(` ${swarm.nearestIntersection || ''}`),
-          );
-          popupContent.appendChild(locP);
-
-          const timeP = document.createElement('p');
-          timeP.className = 'mb-2 small';
-          const timeIcon = document.createElement('i');
-          timeIcon.className = 'fa-regular fa-clock me-1';
-          timeP.appendChild(timeIcon);
-          timeP.appendChild(
-            document.createTextNode(
-              ` ${new Date(swarm.reportedTimestamp).toLocaleString()}`,
-            ),
-          );
-          popupContent.appendChild(timeP);
-
-          const descDiv = document.createElement('div');
-          descDiv.className = 'p-2 bg-light rounded small mb-2';
-          descDiv.textContent = swarm.description || '';
-          popupContent.appendChild(descDiv);
-
-          if (allMedia.length > 0) {
-            const mediaWrap = document.createElement('div');
-            mediaWrap.className = 'd-grid';
-            const mediaBtn = document.createElement('button');
-            mediaBtn.type = 'button';
-            mediaBtn.className = 'btn btn-sm btn-primary view-media-btn';
-            mediaBtn.dataset.mediaUrls = JSON.stringify(allMedia);
-            const mediaIcon = document.createElement('i');
-            mediaIcon.className = 'fa-solid fa-images me-1';
-            mediaBtn.appendChild(mediaIcon);
-            mediaBtn.appendChild(
-              document.createTextNode(` View ${allMedia.length} Photo/Video`),
-            );
-            mediaWrap.appendChild(mediaBtn);
-            popupContent.appendChild(mediaWrap);
-          }
-
-          if (
-            swarm.reporterName ||
-            swarm.reporterPhone ||
-            swarm.reporterEmail
-          ) {
-            const hr = document.createElement('hr');
-            hr.className = 'my-2';
-            popupContent.appendChild(hr);
-            const contactSmall = document.createElement('small');
-            const contactTitle = document.createElement('strong');
-            contactTitle.textContent = 'Reporter Contact:';
-            contactSmall.appendChild(contactTitle);
-            contactSmall.appendChild(document.createElement('br'));
-            if (swarm.reporterName) {
-              contactSmall.appendChild(
-                document.createTextNode(`Name: ${swarm.reporterName}`),
-              );
-              contactSmall.appendChild(document.createElement('br'));
-            }
-            if (swarm.reporterPhone) {
-              contactSmall.appendChild(
-                document.createTextNode(`Phone: ${swarm.reporterPhone}`),
-              );
-              contactSmall.appendChild(document.createElement('br'));
-            }
-            if (swarm.reporterEmail) {
-              contactSmall.appendChild(
-                document.createTextNode(`Email: ${swarm.reporterEmail}`),
-              );
-              contactSmall.appendChild(document.createElement('br'));
-            }
-            popupContent.appendChild(contactSmall);
-          }
-          if (
-            window.USER_ROLE &&
-            ['collector', 'collector_admin', 'site_admin'].includes(
-              window.USER_ROLE,
-            ) &&
-            ['Reported', 'Verified'].includes(swarm.status) &&
-            !swarm.assignedCollectorID
-          ) {
-            const claimWrap = document.createElement('div');
-            claimWrap.className = 'd-grid mt-2 pt-2 border-top';
-            const claimForm = document.createElement('form');
-            claimForm.action = '/claim_swarm';
-            claimForm.method = 'POST';
-
-            const swarmInput = document.createElement('input');
-            swarmInput.type = 'hidden';
-            swarmInput.name = 'swarmID';
-            swarmInput.value = swarm.id || '';
-            claimForm.appendChild(swarmInput);
-
-            const csrfInput = document.createElement('input');
-            csrfInput.type = 'hidden';
-            csrfInput.name = 'csrf_token';
-            csrfInput.value = window.CSRF_TOKEN || '';
-            claimForm.appendChild(csrfInput);
-
-            const claimBtn = document.createElement('button');
-            claimBtn.type = 'submit';
-            claimBtn.className = 'btn btn-sm btn-success w-100';
-            const claimIcon = document.createElement('i');
-            claimIcon.className = 'fa-solid fa-hand-holding-heart me-1';
-            claimBtn.appendChild(claimIcon);
-            claimBtn.appendChild(document.createTextNode(' Claim Swarm'));
-            claimForm.appendChild(claimBtn);
-
-            claimWrap.appendChild(claimForm);
-            popupContent.appendChild(claimWrap);
-          }
-
-          new mapLib.Popup()
-            .setLngLat(coordinates)
-            .setDOMContent(popupContent)
-            .addTo(map);
-        });
-
-        map.on('mouseenter', 'clusters', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'clusters', () => {
-          map.getCanvas().style.cursor = '';
-        });
-        map.on('mouseenter', 'unclustered-point', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'unclustered-point', () => {
-          map.getCanvas().style.cursor = '';
-        });
-
-        fetchSwarms();
+    map.on('load', () => {
+      // Initialize sources and layers
+      map.addSource('swarms', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        cluster: true,
+        clusterMaxZoom: 14,
+        clusterRadius: 50,
       });
 
-      // Map click for reporting
-      map.on('click', async (e) => {
-        // Don't trigger if clicking on a cluster or point
+      // Cluster layers
+      map.addLayer({
+        id: 'clusters',
+        type: 'circle',
+        source: 'swarms',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': [
+            'step',
+            ['get', 'point_count'],
+            '#51bbd6',
+            10,
+            '#f1f075',
+            30,
+            '#f28cb1',
+          ],
+          'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 30, 40],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#fff',
+        },
+      });
+
+      map.addLayer({
+        id: 'cluster-count',
+        type: 'symbol',
+        source: 'swarms',
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': '{point_count_abbreviated}',
+          'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
+          'text-size': 12,
+        },
+      });
+
+      // Unclustered points
+      map.addLayer({
+        id: 'unclustered-point',
+        type: 'circle',
+        source: 'swarms',
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': [
+            'match',
+            ['get', 'displayStatus'],
+            'Verified',
+            '#fbc531',
+            'Claimed',
+            '#ff8c00',
+            'Captured',
+            '#4cd137',
+            'Archived',
+            '#487eb0',
+            '#e84118', // Default Red-Orange for Reported
+          ],
+          'circle-radius': 10,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#fff',
+        },
+      });
+
+      // Click on cluster to zoom in
+      map.on('click', 'clusters', (e) => {
         const features = map.queryRenderedFeatures(e.point, {
-          layers: ['clusters', 'unclustered-point'],
+          layers: ['clusters'],
         });
-        if (features.length > 0) return;
-
-        const { lng, lat } = e.lngLat;
-        const latInput = document.getElementById('latitude');
-        const lngInput = document.getElementById('longitude');
-        if (latInput) latInput.value = lat;
-        if (lngInput) lngInput.value = lng;
-
-        const intersectionInput = document.getElementById('intersection');
-        if (intersectionInput) {
-          const originalPlaceholder = intersectionInput.placeholder;
-          intersectionInput.value = '';
-          intersectionInput.placeholder = 'Fetching nearest intersection...';
-
-          const intersection = await getNearestIntersection(lat, lng);
-          intersectionInput.value = intersection;
-          intersectionInput.placeholder = originalPlaceholder;
-        }
-
-        const reportModalEl = document.getElementById('reportSwarmModal');
-        if (reportModalEl && typeof bootstrap !== 'undefined') {
-          try {
-            const reportModal =
-              bootstrap.Modal.getOrCreateInstance(reportModalEl);
-            reportModal.show();
-          } catch (e) {
-            console.warn('Failed to show report modal on map click:', e);
-          }
-        }
+        const clusterId = features[0].properties.cluster_id;
+        map
+          .getSource('swarms')
+          .getClusterExpansionZoom(clusterId, (err, zoom) => {
+            if (err) return;
+            map.easeTo({
+              center: features[0].geometry.coordinates,
+              zoom: zoom,
+            });
+          });
       });
+
+      // Click on unclustered point to show popup
+      map.on('click', 'unclustered-point', (e) => {
+        const coordinates = e.features[0].geometry.coordinates.slice();
+        const swarm = e.features[0].properties;
+
+        // Ensure that if the map is zoomed out such that multiple
+        // copies of the feature are visible, the popup appears
+        // over the copy being pointed to.
+        while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
+          coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
+        }
+
+        // Helper to parse potential stringified JSON from Mapbox properties
+        const parseProp = (prop) => {
+          if (typeof prop === 'string') {
+            try {
+              const parsed = JSON.parse(prop);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          }
+          return Array.isArray(prop) ? prop : [];
+        };
+
+        const isLocalPage =
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1';
+        const isSafeMediaURL = (raw) => {
+          if (typeof raw !== 'string') return false;
+          try {
+            const parsed = new URL(raw);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+              return true;
+            }
+            return (
+              isLocalPage &&
+              parsed.protocol === 'http:' &&
+              (parsed.hostname === 'localhost' ||
+                parsed.hostname === '127.0.0.1')
+            );
+          } catch {
+            return false;
+          }
+        };
+
+        const allMedia = [
+          ...parseProp(swarm.reportedMediaURLs),
+          ...parseProp(swarm.capturedMediaURLs),
+          ...parseProp(swarm.mediaURLs),
+        ].filter(isSafeMediaURL);
+
+        const popupContent = document.createElement('div');
+        popupContent.className = 'swarm-popup';
+
+        const statusHeading = document.createElement('h6');
+        statusHeading.className = 'mb-1';
+        const statusStrong = document.createElement('strong');
+        statusStrong.textContent = swarm.displayStatus || '';
+        statusHeading.appendChild(statusStrong);
+        popupContent.appendChild(statusHeading);
+
+        const locP = document.createElement('p');
+        locP.className = 'mb-1 text-muted small';
+        const locIcon = document.createElement('i');
+        locIcon.className = 'fa-solid fa-location-dot me-1';
+        locP.appendChild(locIcon);
+        locP.appendChild(
+          document.createTextNode(` ${swarm.nearestIntersection || ''}`),
+        );
+        popupContent.appendChild(locP);
+
+        const timeP = document.createElement('p');
+        timeP.className = 'mb-2 small';
+        const timeIcon = document.createElement('i');
+        timeIcon.className = 'fa-regular fa-clock me-1';
+        timeP.appendChild(timeIcon);
+        timeP.appendChild(
+          document.createTextNode(
+            ` ${new Date(swarm.reportedTimestamp).toLocaleString()}`,
+          ),
+        );
+        popupContent.appendChild(timeP);
+
+        const descDiv = document.createElement('div');
+        descDiv.className = 'p-2 bg-light rounded small mb-2';
+        descDiv.textContent = swarm.description || '';
+        popupContent.appendChild(descDiv);
+
+        if (allMedia.length > 0) {
+          const mediaWrap = document.createElement('div');
+          mediaWrap.className = 'd-grid';
+          const mediaBtn = document.createElement('button');
+          mediaBtn.type = 'button';
+          mediaBtn.className = 'btn btn-sm btn-primary view-media-btn';
+          mediaBtn.dataset.mediaUrls = JSON.stringify(allMedia);
+          const mediaIcon = document.createElement('i');
+          mediaIcon.className = 'fa-solid fa-images me-1';
+          mediaBtn.appendChild(mediaIcon);
+          mediaBtn.appendChild(
+            document.createTextNode(` View ${allMedia.length} Photo/Video`),
+          );
+          mediaWrap.appendChild(mediaBtn);
+          popupContent.appendChild(mediaWrap);
+        }
+
+        if (swarm.reporterName || swarm.reporterPhone || swarm.reporterEmail) {
+          const hr = document.createElement('hr');
+          hr.className = 'my-2';
+          popupContent.appendChild(hr);
+          const contactSmall = document.createElement('small');
+          const contactTitle = document.createElement('strong');
+          contactTitle.textContent = 'Reporter Contact:';
+          contactSmall.appendChild(contactTitle);
+          contactSmall.appendChild(document.createElement('br'));
+          if (swarm.reporterName) {
+            contactSmall.appendChild(
+              document.createTextNode(`Name: ${swarm.reporterName}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          if (swarm.reporterPhone) {
+            contactSmall.appendChild(
+              document.createTextNode(`Phone: ${swarm.reporterPhone}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          if (swarm.reporterEmail) {
+            contactSmall.appendChild(
+              document.createTextNode(`Email: ${swarm.reporterEmail}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          popupContent.appendChild(contactSmall);
+        }
+        if (
+          window.USER_ROLE &&
+          ['collector', 'collector_admin', 'site_admin'].includes(
+            window.USER_ROLE,
+          ) &&
+          ['Reported', 'Verified'].includes(swarm.status) &&
+          !swarm.assignedCollectorID
+        ) {
+          const claimWrap = document.createElement('div');
+          claimWrap.className = 'd-grid mt-2 pt-2 border-top';
+          const claimForm = document.createElement('form');
+          claimForm.action = '/claim_swarm';
+          claimForm.method = 'POST';
+
+          const swarmInput = document.createElement('input');
+          swarmInput.type = 'hidden';
+          swarmInput.name = 'swarmID';
+          swarmInput.value = swarm.id || '';
+          claimForm.appendChild(swarmInput);
+
+          const csrfInput = document.createElement('input');
+          csrfInput.type = 'hidden';
+          csrfInput.name = 'csrf_token';
+          csrfInput.value = window.CSRF_TOKEN || '';
+          claimForm.appendChild(csrfInput);
+
+          const claimBtn = document.createElement('button');
+          claimBtn.type = 'submit';
+          claimBtn.className = 'btn btn-sm btn-success w-100';
+          const claimIcon = document.createElement('i');
+          claimIcon.className = 'fa-solid fa-hand-holding-heart me-1';
+          claimBtn.appendChild(claimIcon);
+          claimBtn.appendChild(document.createTextNode(' Claim Swarm'));
+          claimForm.appendChild(claimBtn);
+
+          claimWrap.appendChild(claimForm);
+          popupContent.appendChild(claimWrap);
+        }
+
+        new mapLib.Popup()
+          .setLngLat(coordinates)
+          .setDOMContent(popupContent)
+          .addTo(map);
+      });
+
+      map.on('mouseenter', 'clusters', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'clusters', () => {
+        map.getCanvas().style.cursor = '';
+      });
+      map.on('mouseenter', 'unclustered-point', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'unclustered-point', () => {
+        map.getCanvas().style.cursor = '';
+      });
+
+      fetchSwarms();
+    });
+
+    // Map click for reporting
+    map.on('click', async (e) => {
+      // Don't trigger if clicking on a cluster or point
+      const features = map.queryRenderedFeatures(e.point, {
+        layers: ['clusters', 'unclustered-point'],
+      });
+      if (features.length > 0) return;
+
+      const { lng, lat } = e.lngLat;
+      const latInput = document.getElementById('latitude');
+      const lngInput = document.getElementById('longitude');
+      if (latInput) latInput.value = lat;
+      if (lngInput) lngInput.value = lng;
+
+      const intersectionInput = document.getElementById('intersection');
+      if (intersectionInput) {
+        const originalPlaceholder = intersectionInput.placeholder;
+        intersectionInput.value = '';
+        intersectionInput.placeholder = 'Fetching nearest intersection...';
+
+        const intersection = await getNearestIntersection(lat, lng);
+        intersectionInput.value = intersection;
+        intersectionInput.placeholder = originalPlaceholder;
+      }
+
+      const reportModalEl = document.getElementById('reportSwarmModal');
+      if (reportModalEl && typeof bootstrap !== 'undefined') {
+        try {
+          const reportModal =
+            bootstrap.Modal.getOrCreateInstance(reportModalEl);
+          reportModal.show();
+        } catch (e) {
+          console.warn('Failed to show report modal on map click:', e);
+        }
+      }
+    });
   }
 
   // Render swarms on map and list
