@@ -14,6 +14,7 @@ export default [
         ...globals.browser,
         ...globals.node,
         mapboxgl: 'readonly',
+        maplibregl: 'readonly',
         bootstrap: 'readonly',
       },
     },

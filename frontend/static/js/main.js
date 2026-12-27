@@ -21,32 +21,42 @@ document.addEventListener('DOMContentLoaded', function () {
   const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
   if (mapElement) {
-    if (window.MAPBOX_TOKEN && window.MAPBOX_TOKEN !== '') {
-      if (typeof mapboxgl === 'undefined') {
-        console.warn(
-          'Mapbox GL JS is not loaded. Check script include in footer.html.',
-        );
-        mapElement.innerHTML =
-          '<div class="alert alert-danger m-3">Mapbox library failed to load.</div>';
-        return;
-      }
+    const mapLib =
+      typeof maplibregl !== 'undefined'
+        ? maplibregl
+        : typeof mapboxgl !== 'undefined'
+          ? mapboxgl
+          : null;
+    if (!mapLib) {
+      console.warn(
+        'MapLibre GL JS is not loaded. Check script include in footer.html.',
+      );
+      mapElement.innerHTML =
+        '<div class="alert alert-danger m-3">Map library failed to load.</div>';
+      return;
+    }
 
-      mapboxgl.accessToken = window.MAPBOX_TOKEN;
+    const styleURL =
+      window.MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
 
-      try {
-        map = new mapboxgl.Map({
-          container: 'map',
-          style: 'mapbox://styles/mapbox/streets-v12',
-          center: [-79.3832, 43.6532],
-          zoom: 11,
-        });
-      } catch (e) {
-        console.warn('Failed to initialize Mapbox map:', e);
-        mapElement.innerHTML = `<div class="alert alert-danger m-3">Map initialization error: ${e.message}</div>`;
-        return;
-      }
+    try {
+      map = new mapLib.Map({
+        container: 'map',
+        style: styleURL,
+        center: [-79.3832, 43.6532],
+        zoom: 11,
+      });
+    } catch (e) {
+      console.warn('Failed to initialize map:', e);
+      mapElement.innerHTML = '';
+      const errDiv = document.createElement('div');
+      errDiv.className = 'alert alert-danger m-3';
+      errDiv.textContent = `Map initialization error: ${e && e.message ? e.message : String(e)}`;
+      mapElement.appendChild(errDiv);
+      return;
+    }
 
-      map.addControl(new mapboxgl.NavigationControl());
+    map.addControl(new mapLib.NavigationControl());
 
       map.on('load', () => {
         // Initialize sources and layers
@@ -228,7 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
           }
           popupContent += '</div>';
 
-          new mapboxgl.Popup()
+          new mapLib.Popup()
             .setLngLat(coordinates)
             .setHTML(popupContent)
             .addTo(map);
@@ -286,11 +296,6 @@ document.addEventListener('DOMContentLoaded', function () {
           }
         }
       });
-    } else {
-      console.warn('Mapbox token is missing. Map will not be initialized.');
-      mapElement.innerHTML =
-        '<div class="alert alert-warning m-3">Mapbox token is missing. Please configure MAPBOX_ACCESS_TOKEN.</div>';
-    }
   }
 
   // Render swarms on map and list
@@ -437,10 +442,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (map) {
               map.flyTo({ center: [longitude, latitude], zoom: 15 });
               if (userMarker) userMarker.remove();
-              userMarker = new mapboxgl.Marker({ color: '#ff0000' })
+              const mapLibLocal =
+                typeof maplibregl !== 'undefined' ? maplibregl : mapboxgl;
+              userMarker = new mapLibLocal.Marker({ color: '#ff0000' })
                 .setLngLat([longitude, latitude])
                 .setPopup(
-                  new mapboxgl.Popup().setHTML('<h6>Your Location</h6>'),
+                  new mapLibLocal.Popup().setHTML('<h6>Your Location</h6>'),
                 )
                 .addTo(map)
                 .togglePopup();
@@ -497,9 +504,13 @@ document.addEventListener('DOMContentLoaded', function () {
             map.flyTo({ center: [longitude, latitude], zoom: 15 });
 
             if (userMarker) userMarker.remove();
-            userMarker = new mapboxgl.Marker({ color: '#ff0000' })
+            const mapLibLocal =
+              typeof maplibregl !== 'undefined' ? maplibregl : mapboxgl;
+            userMarker = new mapLibLocal.Marker({ color: '#ff0000' })
               .setLngLat([longitude, latitude])
-              .setPopup(new mapboxgl.Popup().setHTML('<h6>Your Location</h6>'))
+              .setPopup(
+                new mapLibLocal.Popup().setHTML('<h6>Your Location</h6>'),
+              )
               .addTo(map)
               .togglePopup();
 
@@ -851,11 +862,6 @@ async function getNearestIntersection(lat, lng) {
   try {
     const response = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
-      {
-        headers: {
-          'User-Agent': 'utba-swarmmap (fkcurrie/utba-swarmmap)',
-        },
-      },
     );
     if (!response.ok) throw new Error('Nominatim error');
     const data = await response.json();
