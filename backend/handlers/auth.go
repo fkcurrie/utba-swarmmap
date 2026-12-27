@@ -58,12 +58,12 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	if addr, err := mail.ParseAddress(email); err != nil || addr.Address == "" {
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address == "" {
 		h.renderLoginPageWithError(w, "Invalid email or password")
 		return
-	} else {
-		email = strings.ToLower(addr.Address)
 	}
+	email = strings.ToLower(addr.Address)
 	password := r.FormValue("password")
 
 	ctx := r.Context()
@@ -108,12 +108,12 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	if addr, err := mail.ParseAddress(email); err != nil || addr.Address == "" {
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address == "" {
 		h.renderRegisterPageWithError(w, "Please provide a valid email address")
 		return
-	} else {
-		email = strings.ToLower(addr.Address)
 	}
+	email = strings.ToLower(addr.Address)
 	password := r.FormValue("password")
 	name := r.FormValue("name")
 	phone := r.FormValue("phone")
