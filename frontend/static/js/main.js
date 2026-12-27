@@ -45,7 +45,7 @@ document.addEventListener('DOMContentLoaded', function () {
         mapElement.innerHTML = '';
         const errDiv = document.createElement('div');
         errDiv.className = 'alert alert-danger m-3';
-        errDiv.textContent = `Map initialization error: ${e.message}`;
+        errDiv.textContent = `Map initialization error: ${e && e.message ? e.message : String(e)}`;
         mapElement.appendChild(errDiv);
         return;
       }
@@ -783,13 +783,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const isSafeMediaURL = (raw) => {
     if (typeof raw !== 'string') return false;
+    const isLocalPage =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
     try {
-      const parsed = new URL(raw, window.location.origin);
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+        return true;
+      }
       return (
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'blob:' ||
-        (parsed.protocol === 'http:' &&
-          (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'))
+        isLocalPage &&
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
       );
     } catch {
       return false;
