@@ -3,6 +3,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -12,6 +13,15 @@ import (
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/orgs"
 )
+
+type stubTurnstile struct {
+	allow bool
+	err   error
+}
+
+func (s stubTurnstile) Verify(_ context.Context, _, _ string) (bool, error) {
+	return s.allow, s.err
+}
 
 type mockOrgStore struct {
 	orgs map[string]models.Organization
@@ -88,5 +98,114 @@ func TestOrgSlugRedirectAndRoutePreview(t *testing.T) {
 	}
 	if res.DataRegion != "eur" || len(res.MatchedOrgIDs) != 1 || res.MatchedOrgIDs[0] != "org-test-eur-london" {
 		t.Errorf("unexpected route_preview result: %+v", res)
+	}
+}
+
+func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
+	orgStore := newMockOrgStore(nil)
+	platStore := &mockPlatformStore{}
+	signer, err := NewSessionSigner([]byte("0123456789abcdef0123456789abcdef"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h := &Handlers{
+		OrgStore:            orgStore,
+		PlatformStore:       platStore,
+		SessionSigner:       signer,
+		PlatformAdminEmails: map[string]bool{"owner@example.com": true},
+		TurnstileVerifier:   stubTurnstile{allow: false},
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/organizations/apply", h.ApplyOrganizationHandler)
+	mux.HandleFunc("GET /api/organizations/{slug}/intake_config", h.OrgIntakeConfigHandler)
+	mux.Handle("POST /platform/orgs/status", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateOrgStatusHandler))))
+
+	validBody := `{"slug":"berlin-bees","name":"Berlin Bees","dataRegion":"eur","contactEmail":"club@example.org","lat":52.52,"lng":13.405,"radiusKm":30,"intakeConfig":{"safetyBanner":"Keep distance","enableHeightField":true}}`
+
+	// Rejected by Turnstile -> 403
+	rr := httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(validBody)))
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when Turnstile rejects, got %d", rr.Code)
+	}
+
+	// Allow Turnstile -> 201 pending
+	h.TurnstileVerifier = stubTurnstile{allow: true}
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(validBody)))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	// Duplicate slug -> 409
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(validBody)))
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on duplicate slug, got %d", rr.Code)
+	}
+
+	// Invalid slug -> 400
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(`{"slug":"BAD!","name":"X","dataRegion":"eur","contactEmail":"a@b.co","lat":0,"lng":0,"radiusKm":10}`)))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid slug, got %d", rr.Code)
+	}
+
+	// Pending org intake_config -> 404
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/organizations/berlin-bees/intake_config", nil))
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for pending org intake_config, got %d", rr.Code)
+	}
+
+	// Verify org via /platform/orgs/status (Google OAuth + CSRF + audit reason)
+	tok, err := signer.Sign(&models.Session{
+		UserID:       "p-1",
+		Username:     "owner@example.com",
+		Role:         "site_admin",
+		AuthProvider: "google",
+		CSRFToken:    "csrf-ok",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Invalid status -> 400
+	badReq := httptest.NewRequest(http.MethodPost, "/platform/orgs/status", bytes.NewBufferString("slug=berlin-bees&status=hacked&reason=test&csrf_token=csrf-ok"))
+	badReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badReq.AddCookie(&http.Cookie{Name: "session", Value: tok})
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, badReq)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid status, got %d", rr.Code)
+	}
+
+	// Valid transition -> 303 + audit entry
+	okReq := httptest.NewRequest(http.MethodPost, "/platform/orgs/status", bytes.NewBufferString("slug=berlin-bees&status=verified&reason=Checked+registration&csrf_token=csrf-ok"))
+	okReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	okReq.AddCookie(&http.Cookie{Name: "session", Value: tok})
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, okReq)
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 for valid org verify, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	if len(platStore.logs) != 1 || platStore.logs[0].Action != "update_org_status" {
+		t.Fatalf("expected update_org_status audit log, got %+v", platStore.logs)
+	}
+
+	// Now intake_config returns 200 with banner
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/organizations/berlin-bees/intake_config", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 for verified org intake_config, got %d", rr.Code)
+	}
+	var ic map[string]interface{}
+	if err := json.NewDecoder(rr.Body).Decode(&ic); err != nil {
+		t.Fatal(err)
+	}
+	if ic["slug"] != "berlin-bees" || ic["dataRegion"] != "eur" {
+		t.Fatalf("unexpected intake_config response: %+v", ic)
 	}
 }

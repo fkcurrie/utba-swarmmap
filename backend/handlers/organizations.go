@@ -6,12 +6,20 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/mail"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/orgs"
+	"github.com/google/uuid"
+)
+
+var (
+	orgSlugRegex   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,48}[a-z0-9]$`)
+	allowedRegions = map[string]bool{"nam": true, "eur": true, "apj": true}
 )
 
 func (h *Handlers) regionHost(region string) string {
@@ -98,4 +106,165 @@ func (h *Handlers) RoutePreviewHandler(w http.ResponseWriter, r *http.Request) {
 	res := orgs.MatchOrganizations(models.GeoPoint{Lat: lat, Lng: lng}, all)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(res)
+}
+
+type applyOrganizationRequest struct {
+	Slug           string              `json:"slug"`
+	Name           string              `json:"name"`
+	OrgType        string              `json:"orgType"`
+	DataRegion     string              `json:"dataRegion"`
+	ContactEmail   string              `json:"contactEmail"`
+	Lat            float64             `json:"lat"`
+	Lng            float64             `json:"lng"`
+	RadiusKm       float64             `json:"radiusKm"`
+	Timezone       string              `json:"timezone"`
+	Locale         string              `json:"locale"`
+	UnitSystem     string              `json:"unitSystem"`
+	IntakeConfig   models.IntakeConfig `json:"intakeConfig"`
+	TurnstileToken string              `json:"turnstileToken"`
+}
+
+// ApplyOrganizationHandler accepts a public onboarding request for a new club/organisation
+// and creates it with status "pending" for verification in /platform.
+func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Request) {
+	if h.OrgStore == nil {
+		h.jsonError(w, "Organisation registry not configured", http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	var req applyOrganizationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		h.jsonError(w, "Invalid JSON payload", http.StatusBadRequest)
+		return
+	}
+
+	if h.TurnstileVerifier != nil {
+		ok, err := h.TurnstileVerifier.Verify(r.Context(), req.TurnstileToken, clientIP(r))
+		if err != nil {
+			slog.Error("Turnstile verification error", "error", err)
+			h.jsonError(w, "Challenge verification unavailable", http.StatusBadGateway)
+			return
+		}
+		if !ok {
+			h.jsonError(w, "Challenge verification failed", http.StatusForbidden)
+			return
+		}
+	}
+
+	slug := strings.ToLower(strings.TrimSpace(req.Slug))
+	if !orgSlugRegex.MatchString(slug) {
+		h.jsonError(w, "Invalid slug (4-50 lowercase letters, numbers, hyphens)", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" || len(name) > 120 {
+		h.jsonError(w, "Invalid organisation name", http.StatusBadRequest)
+		return
+	}
+	region := strings.ToLower(strings.TrimSpace(req.DataRegion))
+	if !allowedRegions[region] {
+		h.jsonError(w, "Invalid dataRegion (must be nam, eur, or apj)", http.StatusBadRequest)
+		return
+	}
+	addr, err := mail.ParseAddress(strings.TrimSpace(req.ContactEmail))
+	if err != nil || addr.Address == "" {
+		h.jsonError(w, "Invalid contactEmail", http.StatusBadRequest)
+		return
+	}
+	if req.Lat < -90 || req.Lat > 90 || req.Lng < -180 || req.Lng > 180 {
+		h.jsonError(w, "Invalid coordinates", http.StatusBadRequest)
+		return
+	}
+	if req.RadiusKm <= 0 || req.RadiusKm > 1000 {
+		h.jsonError(w, "Invalid radiusKm (must be between 0 and 1000)", http.StatusBadRequest)
+		return
+	}
+	existing, err := h.OrgStore.GetOrganizationBySlug(r.Context(), slug)
+	if err != nil {
+		slog.Error("Failed checking existing org slug", "error", err)
+		h.jsonError(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	if existing != nil {
+		h.jsonError(w, "Organisation slug already exists", http.StatusConflict)
+		return
+	}
+
+	unitSystem := strings.ToLower(strings.TrimSpace(req.UnitSystem))
+	if unitSystem != "imperial" {
+		unitSystem = "metric"
+	}
+	locale := strings.TrimSpace(req.Locale)
+	if locale == "" {
+		locale = "en"
+	}
+	tz := strings.TrimSpace(req.Timezone)
+	if tz == "" {
+		tz = "UTC"
+	}
+	orgType := strings.TrimSpace(req.OrgType)
+	if orgType == "" {
+		orgType = "Club"
+	}
+
+	org := models.Organization{
+		ID:            "org-" + uuid.NewString(),
+		Slug:          slug,
+		Name:          name,
+		OrgType:       orgType,
+		Status:        "pending",
+		DataRegion:    region,
+		DefaultCenter: models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
+		DefaultZoom:   11,
+		Timezone:      tz,
+		Locale:        locale,
+		UnitSystem:    unitSystem,
+		RetentionDays: 30,
+		ServiceArea: models.ServiceArea{
+			Type:     "radius",
+			Center:   models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
+			RadiusKm: req.RadiusKm,
+		},
+		ContactEmail:  strings.ToLower(addr.Address),
+		IntakeConfig:  req.IntakeConfig,
+		SchemaVersion: 1,
+	}
+	if err := h.OrgStore.UpsertOrganization(r.Context(), org); err != nil {
+		slog.Error("Failed to create pending organization", "error", err)
+		h.jsonError(w, "Failed to submit application", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(org)
+}
+
+// OrgIntakeConfigHandler returns the non-PII intake configuration for a verified organisation.
+func (h *Handlers) OrgIntakeConfigHandler(w http.ResponseWriter, r *http.Request) {
+	if h.OrgStore == nil {
+		h.jsonError(w, "Organisation registry not configured", http.StatusServiceUnavailable)
+		return
+	}
+	slug := strings.ToLower(strings.TrimSpace(r.PathValue("slug")))
+	org, err := h.OrgStore.GetOrganizationBySlug(r.Context(), slug)
+	if err != nil {
+		slog.Error("Failed to fetch organization intake config", "error", err)
+		h.jsonError(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	if org == nil || org.Status != "verified" {
+		h.jsonError(w, "Organisation not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"slug":         org.Slug,
+		"name":         org.Name,
+		"dataRegion":   org.DataRegion,
+		"locale":       org.Locale,
+		"timezone":     org.Timezone,
+		"unitSystem":   org.UnitSystem,
+		"intakeConfig": org.IntakeConfig,
+	})
 }

@@ -231,6 +231,13 @@ func main() {
 		slog.Warn("SESSION_SECRET not set; falling back to Firestore-backed sessions")
 	}
 
+	var turnstileVerifier handlers.TurnstileVerifier
+	turnstileSiteKey := strings.TrimSpace(os.Getenv("TURNSTILE_SITE_KEY"))
+	if secret := strings.TrimSpace(os.Getenv("TURNSTILE_SECRET_KEY")); secret != "" {
+		turnstileVerifier = &handlers.CloudflareTurnstileVerifier{Secret: secret}
+		slog.Info("Cloudflare Turnstile verification enabled")
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:               dataStore,
@@ -242,6 +249,8 @@ func main() {
 		AIService:           aiService,
 		GoogleOAuthConfig:   googleOAuthConfig,
 		SessionSigner:       sessionSigner,
+		TurnstileVerifier:   turnstileVerifier,
+		TurnstileSiteKey:    turnstileSiteKey,
 		PlatformAdminEmails: platformAdminEmails,
 		RegionHosts:         regionHosts,
 		SiteConfig:          siteCfg,
@@ -298,6 +307,9 @@ func main() {
 	mux.HandleFunc("GET /privacy", h.PrivacyHandler)
 	mux.HandleFunc("GET /c/{slug}", h.OrgSlugRedirectHandler)
 	mux.HandleFunc("GET /api/organizations", h.ListOrganizationsHandler)
+	mux.HandleFunc("GET /api/organizations/{slug}/intake_config", h.OrgIntakeConfigHandler)
+	orgApplyLimiter := handlers.NewRateLimitMiddleware(5, time.Minute)
+	mux.Handle("POST /api/organizations/apply", orgApplyLimiter(http.HandlerFunc(h.ApplyOrganizationHandler)))
 	mux.HandleFunc("GET /api/route_preview", h.RoutePreviewHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
@@ -324,6 +336,7 @@ func main() {
 	// Platform owner console (Google OAuth only, PLATFORM_ADMIN_EMAILS allowlist)
 	mux.Handle("GET /platform", h.RequirePlatformAdmin(http.HandlerFunc(h.PlatformConsoleHandler)))
 	mux.Handle("POST /platform/config", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateConfigHandler))))
+	mux.Handle("POST /platform/orgs/status", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateOrgStatusHandler))))
 
 	// Authenticated routes
 	mux.Handle("GET /dashboard", h.RequireAuth(http.HandlerFunc(h.DashboardHandler)))
