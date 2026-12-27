@@ -22,7 +22,7 @@ RUN apk upgrade --no-cache && \
     adduser -S -D -u 10001 -G app app
 WORKDIR /app
 COPY --from=builder --chown=app:app /app/server /app/server
-COPY --from=builder --chown=app:app /src/templates /app/templates/
+# HTML templates are embedded in /app/server via go:embed.
 # Copy static assets - they should be provided in the build context at backend/static
 # We remove the wildcard to ensure the build fails if the static directory is missing,
 # as it is required for proper frontend functionality when served by the backend.

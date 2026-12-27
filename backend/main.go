@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"os"
@@ -84,15 +83,10 @@ func main() {
 	}
 	slog.Info("Storage client initialized successfully")
 
-	// Parse templates
-	templateFuncs := template.FuncMap{
-		"add": func(a, b int) int {
-			return a + b
-		},
-	}
-	templates, err := template.New("").Funcs(templateFuncs).ParseGlob(filepath.Join("templates", "*.html"))
+	// Parse embedded HTML templates compiled into the binary
+	templates, err := parseAppTemplates()
 	if err != nil {
-		slog.Error("Error parsing templates", "error", err)
+		slog.Error("Error parsing embedded templates", "error", err)
 		os.Exit(1)
 	}
 

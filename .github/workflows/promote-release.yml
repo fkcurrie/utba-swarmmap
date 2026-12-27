@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Promote Release (Canary Rollout)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Verified backend image tag (commit SHA or release tag) to promote'
+        required: true
+        type: string
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  WIF_PROVIDER: projects/788888474344/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider
+  WIF_SERVICE_ACCOUNT: github-actions-deployer@swarmmap-core.iam.gserviceaccount.com
+  SERVICE: swarmmap-backend
+  REPO: swarmmap-repo
+
+jobs:
+  promote:
+    name: Canary Promote (NAM -> EUR -> APJ -> Core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Google Auth (WIF)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Configure Docker
+        run: |
+          gcloud auth configure-docker us-central1-docker.pkg.dev,northamerica-northeast2-docker.pkg.dev,europe-west1-docker.pkg.dev,asia-southeast1-docker.pkg.dev --quiet
+
+      - name: Pre-Promotion Trivy Gate (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: us-central1-docker.pkg.dev/swarmmap-staging/${{ env.REPO }}/backend:${{ inputs.image_tag }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Canary Rollout (NAM -> EUR -> APJ -> Core)
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          SRC_IMG="us-central1-docker.pkg.dev/swarmmap-staging/${REPO}/backend:${IMAGE_TAG}"
+          docker pull "$SRC_IMG"
+
+          for entry in \
+            "swarmmap-nam:northamerica-northeast2" \
+            "swarmmap-eur:europe-west1" \
+            "swarmmap-apj:asia-southeast1" \
+            "swarmmap-core:us-central1"; do
+            IFS=":" read -r PROJECT REGION <<< "$entry"
+            DST_IMG="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/backend:${IMAGE_TAG}"
+            echo "=== Promoting ${PROJECT} (${REGION}) ==="
+            docker tag "$SRC_IMG" "$DST_IMG"
+            docker push "$DST_IMG"
+
+            # 1. Deploy zero-traffic canary revision
+            gcloud run deploy "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" --image="$DST_IMG" \
+              --no-traffic --tag=canary \
+              --min-instances=0 --max-instances=1 \
+              --memory=256Mi --cpu=1 --cpu-throttling --quiet
+
+            CANARY_URL=$(gcloud run services describe "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" \
+              --format="json(status.traffic)" --quiet | jq -r '.status.traffic[] | select(.tag=="canary") | .url')
+            if [ -z "$CANARY_URL" ]; then
+              echo "Error: could not resolve canary tag URL for ${PROJECT}"
+              exit 1
+            fi
+            echo "Smoke-checking canary ${CANARY_URL}/readyz"
+            curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${CANARY_URL}/readyz"
+
+            # 2. Shift 10% traffic to canary and verify live endpoints
+            gcloud run services update-traffic "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" \
+              --to-tags=canary=10 --quiet
+            LIVE_URL=$(gcloud run services describe "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" \
+              --format="value(status.url)" --quiet)
+            curl --retry 3 --retry-all-errors --retry-delay 3 --fail --silent --show-error "${LIVE_URL}/readyz"
+            curl --retry 3 --retry-all-errors --retry-delay 3 --fail --silent --show-error "${LIVE_URL}/api/organizations" > /dev/null
+
+            # 3. Promote to 100% traffic
+            gcloud run services update-traffic "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" \
+              --to-latest --quiet
+            echo "Promoted ${PROJECT} to 100% (${IMAGE_TAG})"
+          done
