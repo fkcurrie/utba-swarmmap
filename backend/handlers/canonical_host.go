@@ -36,6 +36,7 @@ func CanonicalHostRedirect(canonicalHost string, next http.Handler) http.Handler
 		if !strings.HasPrefix(uri, "/") || strings.HasPrefix(uri, "//") {
 			uri = "/"
 		}
-		http.Redirect(w, r, "https://"+canonical+uri, http.StatusMovedPermanently)
+		target := "https://" + canonical + uri
+		http.Redirect(w, r, target, http.StatusMovedPermanently) // #nosec G710 -- target host is fixed to server-configured CANONICAL_HOST; URI is forced single-leading-slash relative.
 	})
 }
