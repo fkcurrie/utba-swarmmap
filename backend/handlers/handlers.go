@@ -23,21 +23,23 @@ type AIService interface {
 }
 
 type Handlers struct {
-	Store             store.Storer
-	SwarmService      service.SwarmService
-	LocationService   LocationService
-	GitHubService     GitHubService
-	AIService         AIService
-	GoogleOAuthConfig *oauth2.Config
-	SiteConfig        models.SiteConfig
-	Version           string
-	BuildDate         string
-	Templates         *template.Template
-	FrontendAssetsURL string
-	MapboxToken       string
-	BucketName        string
-	GithubToken       string
-	GithubRepo        string
+	Store               store.Storer
+	PlatformStore       store.PlatformStorer
+	SwarmService        service.SwarmService
+	LocationService     LocationService
+	GitHubService       GitHubService
+	AIService           AIService
+	GoogleOAuthConfig   *oauth2.Config
+	PlatformAdminEmails map[string]bool
+	SiteConfig          models.SiteConfig
+	Version             string
+	BuildDate           string
+	Templates           *template.Template
+	FrontendAssetsURL   string
+	MapboxToken         string
+	BucketName          string
+	GithubToken         string
+	GithubRepo          string
 }
 
 func (h *Handlers) effectiveSiteConfig() models.SiteConfig {

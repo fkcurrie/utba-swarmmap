@@ -53,9 +53,10 @@ type User struct {
 
 // Session defines user session structure
 type Session struct {
-	UserID    string    `json:"userID"`
-	Username  string    `json:"username"`
-	Role      string    `json:"role"`
-	ExpiresAt time.Time `json:"expiresAt"`
-	CSRFToken string    `json:"csrfToken"`
+	UserID       string    `json:"userID"`
+	Username     string    `json:"username"`
+	Role         string    `json:"role"`
+	AuthProvider string    `json:"authProvider,omitempty" firestore:"authProvider,omitempty"` // "google" or "password"
+	ExpiresAt    time.Time `json:"expiresAt"`
+	CSRFToken    string    `json:"csrfToken"`
 }
