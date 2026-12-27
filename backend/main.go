@@ -251,6 +251,7 @@ func main() {
 		SessionSigner:       sessionSigner,
 		TurnstileVerifier:   turnstileVerifier,
 		TurnstileSiteKey:    turnstileSiteKey,
+		UploadSigner:        &handlers.GCSSignedPostGenerator{Client: storageClient},
 		PlatformAdminEmails: platformAdminEmails,
 		RegionHosts:         regionHosts,
 		SiteConfig:          siteCfg,
@@ -327,6 +328,8 @@ func main() {
 	mux.HandleFunc("GET /auth", h.AuthHandler)
 	mux.HandleFunc("POST /prepare_swarm", h.PrepareSwarmHandler)
 	mux.HandleFunc("POST /confirm_swarm", h.ConfirmSwarmHandler)
+	uploadSignLimiter := handlers.NewRateLimitMiddleware(20, time.Minute)
+	mux.Handle("POST /api/uploads/sign", uploadSignLimiter(http.HandlerFunc(h.SignUploadHandler)))
 	mux.HandleFunc("POST /demo/generate_sample_data", h.RequireAuth(h.RequireRole("site_admin", h.VerifyCSRF(http.HandlerFunc(h.GenerateSampleDataHandler)))).ServeHTTP)
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
 	feedbackLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)

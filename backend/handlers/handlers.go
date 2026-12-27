@@ -34,6 +34,7 @@ type Handlers struct {
 	SessionSigner       *SessionSigner
 	TurnstileVerifier   TurnstileVerifier
 	TurnstileSiteKey    string
+	UploadSigner        SignedPostPolicyGenerator
 	PlatformAdminEmails map[string]bool
 	RegionHosts         map[string]string
 	SiteConfig          models.SiteConfig

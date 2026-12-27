@@ -110,6 +110,17 @@ func detectMediaKind(header []byte) mediaKind {
 	return ""
 }
 
+// AllowedUploadContentType returns the canonical MIME type and normalised extension
+// for an allowlisted image or video filename, or an error if unsupported.
+func AllowedUploadContentType(filename string) (string, string, error) {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(filename)))
+	rule, ok := allowedUploadRules[ext]
+	if !ok {
+		return "", "", fmt.Errorf("file %s has unsupported extension %s", filename, ext)
+	}
+	return rule.contentType, ext, nil
+}
+
 // ValidateMediaHeader verifies filename extension and leading magic bytes agree
 // on an allowed image or video format.
 func ValidateMediaHeader(filename string, header []byte) (string, string, error) {
