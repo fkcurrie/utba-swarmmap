@@ -42,7 +42,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
       } catch (e) {
         console.warn('Failed to initialize Mapbox map:', e);
-        mapElement.innerHTML = `<div class="alert alert-danger m-3">Map initialization error: ${e.message}</div>`;
+        mapElement.innerHTML = '';
+        const errDiv = document.createElement('div');
+        errDiv.className = 'alert alert-danger m-3';
+        errDiv.textContent = `Map initialization error: ${e && e.message ? e.message : String(e)}`;
+        mapElement.appendChild(errDiv);
         return;
       }
 
@@ -432,13 +436,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const swarmDiv = document.createElement('div');
         swarmDiv.className = 'border-bottom mb-1 pb-1 hover-bg-light';
         swarmDiv.style.cursor = 'pointer';
-        swarmDiv.innerHTML = `
-                <div class="d-flex justify-content-between">
-                    <strong>${swarm.displayStatus}</strong>
-                    <small class="text-muted">${new Date(swarm.reportedTimestamp).toLocaleTimeString()}</small>
-                </div>
-                <div class="text-truncate small">${swarm.nearestIntersection}</div>
-            `;
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'd-flex justify-content-between';
+        const statusStrong = document.createElement('strong');
+        statusStrong.textContent = swarm.displayStatus || '';
+        const timeSmall = document.createElement('small');
+        timeSmall.className = 'text-muted';
+        timeSmall.textContent = new Date(
+          swarm.reportedTimestamp,
+        ).toLocaleTimeString();
+        headerDiv.appendChild(statusStrong);
+        headerDiv.appendChild(timeSmall);
+
+        const locDiv = document.createElement('div');
+        locDiv.className = 'text-truncate small';
+        locDiv.textContent = swarm.nearestIntersection || '';
+
+        swarmDiv.appendChild(headerDiv);
+        swarmDiv.appendChild(locDiv);
         swarmDiv.onclick = () => {
           if (map) {
             map.flyTo({
@@ -644,20 +659,43 @@ document.addEventListener('DOMContentLoaded', function () {
         const fileItem = document.createElement('div');
         fileItem.className =
           'd-flex justify-content-between align-items-center mb-2 p-2 border-bottom';
-        fileItem.innerHTML = `
-                    <div class="text-truncate me-2" style="max-width: 150px;">
-                        <i class="${file.type.startsWith('image/') ? 'fa-solid fa-image text-primary' : 'fa-solid fa-video text-info'} me-2"></i>
-                        ${file.name} <small class="text-muted">(${(file.size / (1024 * 1024)).toFixed(2)} MB)</small>
-                    </div>
-                    <div>
-                        <button type="button" class="btn btn-sm btn-outline-primary preview-file-btn me-1" data-index="${index}" title="Preview file">
-                            <i class="fa-solid fa-eye"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger remove-file-btn" data-index="${index}" aria-label="Remove file">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                `;
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'text-truncate me-2';
+        infoDiv.style.maxWidth = '150px';
+        const icon = document.createElement('i');
+        icon.className = `${file.type.startsWith('image/') ? 'fa-solid fa-image text-primary' : 'fa-solid fa-video text-info'} me-2`;
+        infoDiv.appendChild(icon);
+        infoDiv.appendChild(document.createTextNode(`${file.name} `));
+        const sizeSmall = document.createElement('small');
+        sizeSmall.className = 'text-muted';
+        sizeSmall.textContent = `(${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        infoDiv.appendChild(sizeSmall);
+
+        const actionsDiv = document.createElement('div');
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className =
+          'btn btn-sm btn-outline-primary preview-file-btn me-1';
+        previewBtn.setAttribute('data-index', String(index));
+        previewBtn.title = 'Preview file';
+        const previewIcon = document.createElement('i');
+        previewIcon.className = 'fa-solid fa-eye';
+        previewBtn.appendChild(previewIcon);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-sm btn-outline-danger remove-file-btn';
+        removeBtn.setAttribute('data-index', String(index));
+        removeBtn.setAttribute('aria-label', 'Remove file');
+        const removeIcon = document.createElement('i');
+        removeIcon.className = 'fa-solid fa-xmark';
+        removeBtn.appendChild(removeIcon);
+
+        actionsDiv.appendChild(previewBtn);
+        actionsDiv.appendChild(removeBtn);
+
+        fileItem.appendChild(infoDiv);
+        fileItem.appendChild(actionsDiv);
         selectedFilesList.appendChild(fileItem);
       });
       totalFileCount.textContent = selectedFiles.length + ' file(s) ready';
@@ -836,6 +874,26 @@ document.addEventListener('DOMContentLoaded', function () {
   let currentMediaIndex = 0;
   let mediaURLs = [];
 
+  const isSafeMediaURL = (raw) => {
+    if (typeof raw !== 'string') return false;
+    const isLocalPage =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+        return true;
+      }
+      return (
+        isLocalPage &&
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const updateMediaViewer = () => {
     const imgViewer = document.getElementById('media-viewer');
     const videoViewer = document.getElementById('video-viewer');
@@ -845,6 +903,14 @@ document.addEventListener('DOMContentLoaded', function () {
     imgViewer.style.display = 'none';
     videoViewer.style.display = 'none';
     if (videoViewer.pause) videoViewer.pause();
+
+    if (!isSafeMediaURL(url)) {
+      console.warn('Blocked unsafe media URL scheme');
+      imgViewer.removeAttribute('src');
+      videoViewer.removeAttribute('src');
+      counter.textContent = `${currentMediaIndex + 1} of ${mediaURLs.length}`;
+      return;
+    }
 
     const isVideo =
       url
