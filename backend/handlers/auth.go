@@ -61,7 +61,7 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	user, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error getting user by email", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error getting user by email", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -113,7 +113,7 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	ctx := r.Context()
 	existingUser, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error checking existing user", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error checking existing user", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -370,7 +370,7 @@ func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	user, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error getting user by email", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error getting user by email", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -465,12 +465,12 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 		"reset_token_expires_at": time.Time{},
 	})
 	if err != nil {
-		slog.Error("Error updating user password", "error", err, "email", h.sanitize(user.Email)) // #nosec G706
+		slog.Error("Error updating user password", "error", err, "userID", h.sanitize(user.ID)) // #nosec G706
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
 
-	slog.Info("PASSWORD RESET SUCCESSFUL", "email", h.sanitize(user.Email)) // #nosec G706
+	slog.Info("Password reset successful", "userID", h.sanitize(user.ID)) // #nosec G706
 
 	h.renderMessagePage(w, "Password Reset Successful", "Your password has been reset. You can now log in with your new password.")
 }
@@ -570,7 +570,7 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 
 	existingUser, err := h.Store.GetUserByEmail(ctx, userInfo.Email)
 	if err != nil {
-		slog.Error("Failed to query user", "error", err, "email", h.sanitize(userInfo.Email)) // #nosec G706
+		slog.Error("Failed to query user", "error", err)
 		http.Error(w, "Database error", http.StatusInternalServerError)
 		return
 	}
@@ -587,7 +587,7 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 
 		_, err = h.Store.CreateUser(ctx, user)
 		if err != nil {
-			slog.Error("Failed to create user", "error", err, "email", h.sanitize(userInfo.Email)) // #nosec G706
+			slog.Error("Failed to create user", "error", err)
 			http.Error(w, "Failed to create user", http.StatusInternalServerError)
 			return
 		}
