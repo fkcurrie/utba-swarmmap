@@ -32,6 +32,8 @@ type Handlers struct {
 	AIService           AIService
 	GoogleOAuthConfig   *oauth2.Config
 	SessionSigner       *SessionSigner
+	TurnstileVerifier   TurnstileVerifier
+	TurnstileSiteKey    string
 	PlatformAdminEmails map[string]bool
 	RegionHosts         map[string]string
 	SiteConfig          models.SiteConfig
@@ -81,6 +83,7 @@ func (h *Handlers) baseTemplateData(title string, session *models.Session) map[s
 		"User":              session,
 		"FrontendAssetsURL": h.FrontendAssetsURL,
 		"MapboxToken":       h.MapboxToken,
+		"TurnstileSiteKey":  h.TurnstileSiteKey,
 	}
 }
 

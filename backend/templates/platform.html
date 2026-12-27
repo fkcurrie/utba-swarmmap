@@ -32,6 +32,50 @@
         </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white fw-bold">Organisation Verification Queue</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Slug</th>
+                            <th>Name</th>
+                            <th>Region</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{range .Organizations}}
+                        <tr>
+                            <td class="small"><code>{{.Slug}}</code></td>
+                            <td class="small">{{.Name}}</td>
+                            <td class="small"><span class="badge bg-secondary">{{.DataRegion}}</span></td>
+                            <td class="small"><span class="badge bg-light text-dark border">{{.Status}}</span></td>
+                            <td class="small">
+                                <form action="/platform/orgs/status" method="POST" class="d-flex gap-2 align-items-center">
+                                    {{if $.User}}<input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">{{end}}
+                                    <input type="hidden" name="slug" value="{{.Slug}}">
+                                    <select name="status" class="form-select form-select-sm" style="width: auto;" aria-label="Status">
+                                        <option value="verified">Verify</option>
+                                        <option value="suspended">Suspend</option>
+                                        <option value="pending">Pending</option>
+                                    </select>
+                                    <input type="text" name="reason" class="form-control form-control-sm" placeholder="Audit reason" required>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {{else}}
+                        <tr><td colspan="5" class="text-muted text-center py-3">No organisations registered yet.</td></tr>
+                        {{end}}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-bold">Append-Only Audit Log</div>
         <div class="card-body p-0">

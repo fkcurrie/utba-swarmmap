@@ -71,9 +71,21 @@ func (h *Handlers) PlatformConsoleHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	var orgsList []models.Organization
+	if h.OrgStore != nil {
+		var err error
+		orgsList, err = h.OrgStore.ListOrganizations(r.Context())
+		if err != nil {
+			slog.Error("Failed to load organizations for platform console", "error", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+	}
+
 	data := h.baseTemplateData("Platform Console", session)
 	data["Config"] = cfg
 	data["AuditLogs"] = logs
+	data["Organizations"] = orgsList
 	if err := h.Templates.ExecuteTemplate(w, "platform.html", data); err != nil {
 		slog.Error("Error executing platform template", "error", err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)
@@ -143,6 +155,77 @@ func (h *Handlers) PlatformUpdateConfigHandler(w http.ResponseWriter, r *http.Re
 	}
 	if err := h.PlatformStore.AppendAuditLog(r.Context(), entry); err != nil {
 		slog.Error("Failed to append audit log", "error", err)
+	}
+
+	http.Redirect(w, r, "/platform", http.StatusSeeOther)
+}
+
+var allowedOrgStatuses = map[string]bool{
+	"pending":   true,
+	"verified":  true,
+	"suspended": true,
+}
+
+// PlatformUpdateOrgStatusHandler verifies, suspends, or returns an organisation to pending
+// and records an immutable audit log entry.
+func (h *Handlers) PlatformUpdateOrgStatusHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if h.OrgStore == nil {
+		http.Error(w, "Organisation store not configured", http.StatusServiceUnavailable)
+		return
+	}
+	session, _ := r.Context().Value(SessionContextKey).(*models.Session)
+	if session == nil {
+		session = h.getSession(r)
+	}
+	if !h.isPlatformAdmin(session) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	slug := strings.ToLower(strings.TrimSpace(r.FormValue("slug")))
+	newStatus := strings.ToLower(strings.TrimSpace(r.FormValue("status")))
+	reason := strings.TrimSpace(r.FormValue("reason"))
+	if slug == "" || !allowedOrgStatuses[newStatus] || reason == "" {
+		http.Error(w, "Valid slug, status, and audit reason are required", http.StatusBadRequest)
+		return
+	}
+
+	org, err := h.OrgStore.GetOrganizationBySlug(r.Context(), slug)
+	if err != nil {
+		slog.Error("Failed to look up organization for status update", "error", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	if org == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	prevStatus := org.Status
+	org.Status = newStatus
+	if err := h.OrgStore.UpsertOrganization(r.Context(), *org); err != nil {
+		slog.Error("Failed to update organization status", "error", err)
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	if h.PlatformStore != nil {
+		entry := models.AuditLogEntry{
+			Actor:     session.Username,
+			Action:    "update_org_status",
+			Reason:    reason,
+			Timestamp: time.Now().UTC(),
+			Before:    map[string]interface{}{"slug": org.Slug, "status": prevStatus},
+			After:     map[string]interface{}{"slug": org.Slug, "status": newStatus},
+		}
+		if err := h.PlatformStore.AppendAuditLog(r.Context(), entry); err != nil {
+			slog.Error("Failed to append org status audit log", "error", err)
+		}
 	}
 
 	http.Redirect(w, r, "/platform", http.StatusSeeOther)
