@@ -7,11 +7,28 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"cloud.google.com/go/vertexai/genai"
+	"github.com/fkcurrie/utba-swarmmap/models"
 )
+
+const (
+	maxFeedbackBodyBytes  = 64 << 10
+	maxFeedbackTitleLen   = 200
+	maxFeedbackDescLen    = 4000
+	maxFeedbackURLLen     = 500
+	maxFeedbackBrowserLen = 250
+	maxGitHubErrBodyBytes = 4096
+)
+
+var allowedFeedbackTypes = map[string]bool{
+	"bug":         true,
+	"enhancement": true,
+}
 
 type FeedbackRequest struct {
 	Type        string          `json:"type"`
@@ -130,9 +147,8 @@ func (s *RealGitHubService) CreateIssue(repo, token, title, body string, labels 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusCreated {
-		var respBody bytes.Buffer
-		_, _ = respBody.ReadFrom(resp.Body)
-		return fmt.Errorf("GitHub API returned non-201 status: %d, body: %s", resp.StatusCode, respBody.String())
+		respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxGitHubErrBodyBytes))
+		return fmt.Errorf("GitHub API returned non-201 status: %d, body: %s", resp.StatusCode, string(respBytes))
 	}
 
 	return nil
@@ -144,6 +160,8 @@ func (h *Handlers) FeedbackHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxFeedbackBodyBytes)
+
 	var req FeedbackRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		slog.Error("Failed to decode feedback request", "error", err)
@@ -151,10 +169,29 @@ func (h *Handlers) FeedbackHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Type = strings.TrimSpace(strings.ToLower(req.Type))
+	req.Title = strings.TrimSpace(req.Title)
+	req.Description = strings.TrimSpace(req.Description)
+	if !allowedFeedbackTypes[req.Type] {
+		h.jsonError(w, "Invalid feedback type", http.StatusBadRequest)
+		return
+	}
 	if req.Title == "" || req.Description == "" {
 		h.jsonError(w, "Title and description are required", http.StatusBadRequest)
 		return
 	}
+	if len(req.Title) > maxFeedbackTitleLen || len(req.Description) > maxFeedbackDescLen {
+		h.jsonError(w, "Feedback exceeds maximum allowed length", http.StatusBadRequest)
+		return
+	}
+	if len(req.Context.URL) > maxFeedbackURLLen || len(req.Context.Browser) > maxFeedbackBrowserLen {
+		h.jsonError(w, "Feedback context exceeds maximum allowed length", http.StatusBadRequest)
+		return
+	}
+
+	// Derive LoggedIn strictly from server session context.
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	req.Context.LoggedIn = ok && session != nil
 
 	if h.GithubToken == "" {
 		slog.Error("GITHUB_TOKEN not configured")

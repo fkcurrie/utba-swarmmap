@@ -9,7 +9,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 type MockGitHubService struct {
@@ -32,10 +34,12 @@ func (m *MockGitHubService) CreateIssue(repo, token, title, body string, labels 
 
 type MockAIService struct {
 	InterpretedBody string
+	LastContext     FeedbackContext
 	ReturnErr       error
 }
 
-func (m *MockAIService) InterpretFeedback(_ context.Context, _, _ string, _ FeedbackContext) (string, error) {
+func (m *MockAIService) InterpretFeedback(_ context.Context, _, _ string, fbCtx FeedbackContext) (string, error) {
+	m.LastContext = fbCtx
 	return m.InterpretedBody, m.ReturnErr
 }
 
@@ -157,5 +161,73 @@ func TestFeedbackHandler_GitHubError(t *testing.T) {
 
 	if status := rr.Code; status != http.StatusInternalServerError {
 		t.Errorf("handler returned wrong status code: got %v want %v", status, http.StatusInternalServerError)
+	}
+}
+
+func TestFeedbackHandler_ValidationAndSpoofedLoggedIn(t *testing.T) {
+	mockGitHub := &MockGitHubService{}
+	mockAI := &MockAIService{InterpretedBody: "ok"}
+	h := &Handlers{
+		GitHubService: mockGitHub,
+		AIService:     mockAI,
+		GithubToken:   "test-token",
+		GithubRepo:    "test/repo",
+	}
+
+	// Reject arbitrary label type.
+	badType, _ := json.Marshal(FeedbackRequest{Type: "admin", Title: "T", Description: "D"})
+	rr := httptest.NewRecorder()
+	h.FeedbackHandler(rr, httptest.NewRequest(http.MethodPost, "/api/feedback", bytes.NewReader(badType)))
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for invalid type, got %d", rr.Code)
+	}
+
+	// Reject oversized description.
+	tooLong, _ := json.Marshal(FeedbackRequest{Type: "bug", Title: "T", Description: strings.Repeat("a", maxFeedbackDescLen+1)})
+	rr2 := httptest.NewRecorder()
+	h.FeedbackHandler(rr2, httptest.NewRequest(http.MethodPost, "/api/feedback", bytes.NewReader(tooLong)))
+	if rr2.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for oversized description, got %d", rr2.Code)
+	}
+
+	// Spoofed LoggedIn=true without session context must be overridden to false.
+	spoof, _ := json.Marshal(FeedbackRequest{
+		Type:        "bug",
+		Title:       "Spoof",
+		Description: "Checking loggedIn",
+		Context:     FeedbackContext{LoggedIn: true},
+	})
+	rr3 := httptest.NewRecorder()
+	h.FeedbackHandler(rr3, httptest.NewRequest(http.MethodPost, "/api/feedback", bytes.NewReader(spoof)))
+	if rr3.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rr3.Code)
+	}
+	if mockAI.LastContext.LoggedIn {
+		t.Errorf("expected LoggedIn to be derived from server session (false), got true")
+	}
+}
+
+func TestNewRateLimitMiddleware(t *testing.T) {
+	mw := NewRateLimitMiddleware(2, time.Minute)
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/feedback", nil)
+		req.RemoteAddr = "203.0.113.10:1234"
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("request %d: expected 200, got %d", i+1, rr.Code)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/feedback", nil)
+	req.RemoteAddr = "203.0.113.10:1234"
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	if rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on 3rd request, got %d", rr.Code)
 	}
 }
