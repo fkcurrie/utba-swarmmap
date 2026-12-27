@@ -121,10 +121,23 @@ test('deployment validation - basic elements and assets', async ({
     );
   });
 
-  // 1. Verify basic page title/content
+  // 1. Verify platform landing page (/) has no city-specific map or legend
   await expect(page).toHaveTitle(/SwarmMap|UTBA Swarm Map/i);
+  await expect(page.locator('#findHubBtn')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('a[href="/map"]').first()).toBeVisible();
+  await expect(page.locator('#map')).toHaveCount(0);
+  await expect(page.locator('#legendTitle')).toHaveCount(0);
 
-  // 2. Verify key UI elements are present
+  // Navigate to /map for live swarm map, legend, and report modal checks
+  await page.goto('/map', { waitUntil: 'load', timeout: 30000 });
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {
+    console.log(
+      'Timed out waiting for network idle on /map, proceeding with validation',
+    );
+  });
+
+  // 2. Verify key UI elements on /map are present
   console.log('Verifying key UI elements...');
   const reportBtn = page.locator('#reportSwarmBtn');
   try {

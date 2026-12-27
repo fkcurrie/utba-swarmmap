@@ -11,7 +11,7 @@ func TestParseAppTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseAppTemplates failed: %v", err)
 	}
-	for _, name := range []string{"index.html", "about.html", "terms.html", "privacy.html", "platform.html", "login.html"} {
+	for _, name := range []string{"index.html", "map.html", "about.html", "terms.html", "privacy.html", "platform.html", "login.html"} {
 		if tmpl.Lookup(name) == nil {
 			t.Errorf("expected embedded template %q to be present", name)
 		}

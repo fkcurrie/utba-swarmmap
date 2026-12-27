@@ -9,24 +9,30 @@
             swarm saved.
         </h1>
         <p class="sf-lead mb-5">
-            Every beekeeping club, one quiet platform &mdash; regional data sovereignty, instant collector alerts, and zero map-tile fees.
+            One quiet platform connecting the public with local beekeeping clubs worldwide &mdash; sovereign regional data and free for pollinators.
         </p>
         <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
-            <button id="reportSwarmBtn" class="btn btn-primary sf-pill-light btn-lg" aria-label="Report a Bee Swarm at your current location">
-                <i class="fa-solid fa-location-dot me-2"></i> Report a Swarm at Your Location
+            <button id="findHubBtn" type="button" class="btn sf-pill-light btn-lg">
+                <i class="fa-solid fa-location-crosshairs me-2"></i> Find My Local Hub
             </button>
-            <button type="button" class="btn sf-pill-ghost btn-lg" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
-                Launch a Club Hub
-            </button>
+            <a href="/map" class="btn sf-pill-ghost btn-lg">
+                Open Live Map
+            </a>
         </div>
+        <div id="routePreviewResult" class="sf-route-result mt-4" style="display: none;" role="status" aria-live="polite"></div>
+        <p class="sf-hero-meta mt-4 mb-0">
+            Running a beekeeping club?
+            <button type="button" class="btn btn-link p-0 sf-link-light align-baseline" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
+                Launch a Club Hub &rarr;
+            </button>
+        </p>
     </div>
 </section>
 
 <section class="sf-band-light py-5">
     <div class="container-xl py-md-4">
         <h2 class="sf-section-title mb-5">
-            The one platform<br>
-            every region trusts.
+            Three sovereign regions.
         </h2>
         <div class="row g-5">
             <div class="col-md-4">
@@ -57,58 +63,6 @@
     </div>
 </section>
 
-<section class="sf-band-map py-5">
-    <div class="container-xl py-md-3">
-        <div class="d-flex flex-column flex-sm-row align-items-sm-end justify-content-between gap-2 mb-4">
-            <div>
-                <h2 class="h2 fw-bold mb-1">Live Network Map</h2>
-                <p class="text-muted mb-0">Real-time sightings across verified local beekeeping hubs.</p>
-            </div>
-            <a href="/api/organizations" class="sf-link">Club directory JSON &rarr;</a>
-        </div>
-
-        <div class="sf-map-frame position-relative rounded-4 overflow-hidden">
-            <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
-            <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
-                <button id="btnRecentre" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
-                    <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
-                </button>
-                <button id="btnRefresh" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
-                    <i class="fa-solid fa-rotate me-1"></i> Refresh
-                </button>
-            </div>
-        </div>
-
-        <aside class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 pt-4">
-            <h2 id="legendTitle" class="h6 fw-bold text-uppercase tracking-wider text-muted mb-0">
-                <i class="fa-solid fa-circle-info me-2 text-warning"></i>Map Legend
-            </h2>
-            <div class="d-flex flex-wrap justify-content-center gap-2" role="list">
-                <div class="legend-item d-flex align-items-center" role="listitem">
-                    <span class="legend-color" style="background-color: rgb(232, 65, 24);" aria-hidden="true"></span>
-                    <span class="small fw-bold text-uppercase tracking-wider">Reported</span>
-                </div>
-                <div class="legend-item d-flex align-items-center" role="listitem">
-                    <span class="legend-color" style="background-color: rgb(251, 197, 49);" aria-hidden="true"></span>
-                    <span class="small fw-bold text-uppercase tracking-wider">Verified</span>
-                </div>
-                <div class="legend-item d-flex align-items-center" role="listitem">
-                    <span class="legend-color" style="background-color: rgb(255, 140, 0);" aria-hidden="true"></span>
-                    <span class="small fw-bold text-uppercase tracking-wider">Claimed</span>
-                </div>
-                <div class="legend-item d-flex align-items-center" role="listitem">
-                    <span class="legend-color" style="background-color: rgb(76, 209, 55);" aria-hidden="true"></span>
-                    <span class="small fw-bold text-uppercase tracking-wider">Captured</span>
-                </div>
-                <div class="legend-item d-flex align-items-center" role="listitem">
-                    <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
-                    <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
-                </div>
-            </div>
-        </aside>
-    </div>
-</section>
-
 <section class="sf-band-dark py-5">
     <div class="container-xl py-md-5 text-center">
         <h2 class="sf-display-sm mx-auto mb-3">
@@ -116,7 +70,7 @@
             in seconds.
         </h2>
         <p class="sf-lead mx-auto mb-4">
-            Verified onboarding, sovereign regional storage, always free core.
+            Verified onboarding, sovereign regional storage, zero map-tile fees.
         </p>
         <div class="d-flex flex-column flex-sm-row justify-content-center align-items-center gap-3">
             <button type="button" class="btn sf-pill-light btn-lg" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
@@ -162,11 +116,11 @@
                         </div>
                         <div class="col-md-4">
                             <label for="orgLat" class="form-label fw-bold small text-uppercase">Latitude</label>
-                            <input type="number" step="any" min="-90" max="90" class="form-control" id="orgLat" required value="43.6532">
+                            <input type="number" step="any" min="-90" max="90" class="form-control" id="orgLat" required value="0">
                         </div>
                         <div class="col-md-4">
                             <label for="orgLng" class="form-label fw-bold small text-uppercase">Longitude</label>
-                            <input type="number" step="any" min="-180" max="180" class="form-control" id="orgLng" required value="-79.3832">
+                            <input type="number" step="any" min="-180" max="180" class="form-control" id="orgLng" required value="0">
                         </div>
                         <div class="col-md-4">
                             <label for="orgRadius" class="form-label fw-bold small text-uppercase">Radius (km)</label>
@@ -184,89 +138,73 @@
     </div>
 </div>
 
-<!-- Report Swarm Modal -->
-<div class="modal fade" id="reportSwarmModal" tabindex="-1" role="dialog" aria-labelledby="reportSwarmModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
-            <div class="modal-header border-0 pt-4 px-4 pb-0">
-                <h5 class="modal-title fw-800" id="reportSwarmModalLabel">
-                    <i class="fa-solid fa-bug me-2 text-warning"></i> Report Bee Swarm
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <form id="reportSwarmForm">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="reporterName" class="form-label fw-bold small text-uppercase">Your Name</label>
-                            <input type="text" class="form-control" id="reporterName" name="reporterName" required placeholder="Full Name">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="reporterPhone" class="form-label fw-bold small text-uppercase">Phone Number</label>
-                            <input type="tel" class="form-control" id="reporterPhone" name="reporterPhone" required placeholder="Best number to reach you">
-                        </div>
-                        <div class="col-12">
-                            <label for="reporterEmail" class="form-label fw-bold small text-uppercase">Email Address</label>
-                            <input type="email" class="form-control" id="reporterEmail" name="reporterEmail" required placeholder="Email for updates (optional)">
-                        </div>
-                        <div class="col-12">
-                            <label for="intersection" class="form-label fw-bold small text-uppercase">Exact Location</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-light border-end-0"><i class="fa-solid fa-location-dot text-danger"></i></span>
-                                <input type="text" class="form-control border-start-0" id="intersection" name="intersection" required placeholder="Address or description">
-                            </div>
-                            <div id="locationStatus" class="form-text mt-2">
-                                <i class="fa-solid fa-crosshairs me-1"></i> Detecting your coordinates...
-                            </div>
-                        </div>
-                        <div class="col-12">
-                            <label for="description" class="form-label fw-bold small text-uppercase">Details &amp; Size</label>
-                            <textarea class="form-control" id="description" name="description" rows="3" placeholder="e.g. Football size, 3m up in an apple tree..."></textarea>
-                        </div>
-                        <div class="col-12 mt-2">
-                            <label class="form-label fw-bold small text-uppercase mb-2">Upload Media (Optional)</label>
-                            <div class="d-flex flex-wrap gap-2">
-                                <input type="file" id="gallery-input" name="media" accept="image/*,video/*" multiple style="display: none;">
-                                <input type="file" id="camera-input" name="media" accept="image/*" capture="environment" style="display: none;">
-                                <input type="file" id="video-input" name="media" accept="video/*" capture="environment" style="display: none;">
-                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('gallery-input').click();">
-                                    <i class="fa-solid fa-images me-1 text-warning"></i> Gallery
-                                </button>
-                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('camera-input').click();">
-                                    <i class="fa-solid fa-camera me-1 text-warning"></i> Camera
-                                </button>
-                                <button type="button" class="btn btn-light border shadow-sm" onclick="document.getElementById('video-input').click();">
-                                    <i class="fa-solid fa-video me-1 text-warning"></i> Video
-                                </button>
-                            </div>
-                            <div class="mt-2">
-                                <small class="text-muted small">JPG, PNG, MP4, etc. (max 100MB)</small>
-                            </div>
-
-                            <!-- File management area -->
-                            <div id="fileManagementArea" class="mt-3" style="display: none;">
-                                <div id="selectedFilesList" class="bg-light rounded border p-2 mb-2" style="max-height: 150px; overflow-y: auto;"></div>
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="badge bg-success" id="totalFileCount">0 files ready</span>
-                                    <button type="button" class="btn btn-sm text-danger" id="clearAllFilesBtn">Clear All</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <input type="hidden" id="latitude" name="latitude">
-                    <input type="hidden" id="longitude" name="longitude">
-                </form>
-            </div>
-            <div class="modal-footer border-0 p-4">
-                <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" form="reportSwarmForm" class="btn btn-primary px-4 fw-bold shadow-sm rounded-pill">Submit Report</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <script>
     (function () {
+        var findBtn = document.getElementById('findHubBtn');
+        var resultEl = document.getElementById('routePreviewResult');
+        if (findBtn && resultEl) {
+            var showResult = function (message, href, linkLabel) {
+                resultEl.textContent = '';
+                var text = document.createElement('span');
+                text.textContent = message + ' ';
+                resultEl.appendChild(text);
+                if (href && linkLabel) {
+                    var link = document.createElement('a');
+                    link.href = href;
+                    link.className = 'sf-link-light ms-1';
+                    link.textContent = linkLabel;
+                    resultEl.appendChild(link);
+                }
+                resultEl.style.display = 'block';
+            };
+
+            findBtn.addEventListener('click', function () {
+                if (!navigator.geolocation) {
+                    showResult('Location is unavailable in this browser.', '/map', 'Open live map →');
+                    return;
+                }
+                findBtn.disabled = true;
+                showResult('Finding the nearest regional hub…', '', '');
+                navigator.geolocation.getCurrentPosition(
+                    async function (pos) {
+                        try {
+                            var lat = pos.coords.latitude;
+                            var lng = pos.coords.longitude;
+                            var resp = await fetch(
+                                '/api/route_preview?lat=' +
+                                    encodeURIComponent(lat) +
+                                    '&lng=' +
+                                    encodeURIComponent(lng),
+                            );
+                            var data = await resp.json();
+                            if (resp.ok && data.dataRegion && !data.uncovered) {
+                                showResult(
+                                    'Matched region: ' + String(data.dataRegion).toUpperCase() + '.',
+                                    '/map',
+                                    'Open regional map →',
+                                );
+                            } else {
+                                showResult(
+                                    'No local club covers this area yet.',
+                                    '/map',
+                                    'Report on the live map →',
+                                );
+                            }
+                        } catch (err) {
+                            showResult('Could not check your region right now.', '/map', 'Open live map →');
+                        } finally {
+                            findBtn.disabled = false;
+                        }
+                    },
+                    function () {
+                        findBtn.disabled = false;
+                        showResult('Location permission was declined.', '/map', 'Open live map →');
+                    },
+                    { timeout: 8000 },
+                );
+            });
+        }
+
         var form = document.getElementById('applyOrgForm');
         var statusEl = document.getElementById('applyOrgStatus');
         var submitBtn = document.getElementById('applyOrgSubmitBtn');

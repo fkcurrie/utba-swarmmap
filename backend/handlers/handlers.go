@@ -140,6 +140,30 @@ func (h *Handlers) IndexHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// MapHandler renders the interactive live swarm map page (/map).
+func (h *Handlers) MapHandler(w http.ResponseWriter, r *http.Request) {
+	session := h.getSession(r)
+	data := h.baseTemplateData("Live Map", session)
+
+	if _, err := r.Cookie("reporter_session"); err != nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "reporter_session",
+			Value:    uuid.New().String(),
+			Path:     "/",
+			MaxAge:   86400 * 30,
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+
+	if err := h.Templates.ExecuteTemplate(w, "map.html", data); err != nil {
+		slog.Error("Error executing map template", "error", err, "hasSession", session != nil) // #nosec G706
+		http.Error(w, "Failed to render page", http.StatusInternalServerError)
+		return
+	}
+}
+
 func (h *Handlers) GetSwarmsHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		h.jsonError(w, "Only GET method is allowed", http.StatusMethodNotAllowed)

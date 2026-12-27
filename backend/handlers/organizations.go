@@ -52,7 +52,7 @@ func (h *Handlers) OrgSlugRedirectHandler(w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	target := "/?org=" + url.QueryEscape(org.Slug)
+	target := "/map?org=" + url.QueryEscape(org.Slug)
 	if host := h.regionHost(org.DataRegion); host != "" {
 		target = host + target
 	}

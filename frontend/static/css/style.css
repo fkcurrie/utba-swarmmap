@@ -432,6 +432,17 @@ footer {
   color: #b45309;
 }
 
+.sf-hero-meta {
+  font-size: 0.92rem;
+  color: rgb(255 255 255 / 68%);
+}
+
+.sf-route-result {
+  font-size: 0.95rem;
+  color: #fef08a;
+  font-weight: 500;
+}
+
 .sf-band-map {
   background-color: #f6f6f7;
 }
