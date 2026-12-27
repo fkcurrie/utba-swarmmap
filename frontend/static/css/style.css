@@ -412,6 +412,20 @@ footer {
   box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
 }
 
+.swarm-region-card {
+  background-color: var(--bg-white);
+  border: 1px solid rgb(47 54 64 / 8%);
+  border-radius: var(--border-radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
+  transition: var(--transition);
+}
+
+.swarm-region-card:hover {
+  transform: translateY(-2px);
+  border-color: rgb(251 197 49 / 70%);
+  box-shadow: var(--card-shadow-hover);
+}
+
 .swarm-step-num {
   font-size: 0.78rem;
   font-weight: 800;
