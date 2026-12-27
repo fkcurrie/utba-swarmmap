@@ -73,7 +73,7 @@ func (h *Handlers) ListOrganizationsHandler(w http.ResponseWriter, r *http.Reque
 	}
 	verified := make([]models.Organization, 0, len(all))
 	for _, org := range all {
-		if org.Status == "verified" {
+		if org.Status == "verified" && !org.IsTest {
 			verified = append(verified, org)
 		}
 	}
@@ -103,7 +103,15 @@ func (h *Handlers) RoutePreviewHandler(w http.ResponseWriter, r *http.Request) {
 		h.jsonError(w, "Failed to evaluate routing", http.StatusInternalServerError)
 		return
 	}
-	res := orgs.MatchOrganizations(models.GeoPoint{Lat: lat, Lng: lng}, all)
+	includeTest := strings.EqualFold(r.URL.Query().Get("includeTest"), "true")
+	filtered := make([]models.Organization, 0, len(all))
+	for _, org := range all {
+		if org.IsTest && !includeTest {
+			continue
+		}
+		filtered = append(filtered, org)
+	}
+	res := orgs.MatchOrganizations(models.GeoPoint{Lat: lat, Lng: lng}, filtered)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(res)
 }

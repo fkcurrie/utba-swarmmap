@@ -49,7 +49,7 @@
                     <tbody>
                         {{range .Organizations}}
                         <tr>
-                            <td class="small"><code>{{.Slug}}</code></td>
+                            <td class="small"><code>{{.Slug}}</code>{{if .IsTest}} <span class="badge bg-warning text-dark">test</span>{{end}}</td>
                             <td class="small">{{.Name}}</td>
                             <td class="small"><span class="badge bg-secondary">{{.DataRegion}}</span></td>
                             <td class="small"><span class="badge bg-light text-dark border">{{.Status}}</span></td>

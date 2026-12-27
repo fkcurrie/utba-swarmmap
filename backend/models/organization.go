@@ -33,7 +33,8 @@ type Organization struct {
 	Name          string          `firestore:"name" json:"name"`
 	OrgType       string          `firestore:"orgType" json:"orgType"`
 	ParentOrgID   string          `firestore:"parentOrgID,omitempty" json:"parentOrgID,omitempty"`
-	Status        string          `firestore:"status" json:"status"`         // "pending" | "verified" | "suspended"
+	Status        string          `firestore:"status" json:"status"` // "pending" | "verified" | "suspended"
+	IsTest        bool            `firestore:"isTest,omitempty" json:"isTest,omitempty"`
 	DataRegion    string          `firestore:"dataRegion" json:"dataRegion"` // "nam" | "eur" | "apj"
 	DefaultCenter GeoPoint        `firestore:"defaultCenter" json:"defaultCenter"`
 	DefaultZoom   int             `firestore:"defaultZoom" json:"defaultZoom"`
@@ -70,6 +71,7 @@ func TestOrganizations() []Organization {
 			Name:          "Toronto Test Beekeepers Club",
 			OrgType:       "Club",
 			Status:        "verified",
+			IsTest:        true,
 			DataRegion:    "nam",
 			DefaultCenter: GeoPoint{Lat: 43.6532, Lng: -79.3832},
 			DefaultZoom:   11,
@@ -91,6 +93,7 @@ func TestOrganizations() []Organization {
 			Name:          "London Test Beekeepers Association",
 			OrgType:       "Association",
 			Status:        "verified",
+			IsTest:        true,
 			DataRegion:    "eur",
 			DefaultCenter: GeoPoint{Lat: 51.5074, Lng: -0.1278},
 			DefaultZoom:   11,
@@ -112,6 +115,7 @@ func TestOrganizations() []Organization {
 			Name:          "Sydney Test Apiarists Society",
 			OrgType:       "Society",
 			Status:        "verified",
+			IsTest:        true,
 			DataRegion:    "apj",
 			DefaultCenter: GeoPoint{Lat: -33.8688, Lng: 151.2093},
 			DefaultZoom:   11,
