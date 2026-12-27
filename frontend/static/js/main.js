@@ -168,16 +168,21 @@ document.addEventListener('DOMContentLoaded', function () {
             return Array.isArray(prop) ? prop : [];
           };
 
-          const isSafeMediaUrl = (raw) => {
+          const isLocalPage =
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1';
+          const isSafeMediaURL = (raw) => {
             if (typeof raw !== 'string') return false;
             try {
-              const parsed = new URL(raw, window.location.origin);
+              const parsed = new URL(raw);
+              if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+                return true;
+              }
               return (
-                parsed.protocol === 'https:' ||
-                parsed.protocol === 'blob:' ||
-                (parsed.protocol === 'http:' &&
-                  (parsed.hostname === 'localhost' ||
-                    parsed.hostname === '127.0.0.1'))
+                isLocalPage &&
+                parsed.protocol === 'http:' &&
+                (parsed.hostname === 'localhost' ||
+                  parsed.hostname === '127.0.0.1')
               );
             } catch {
               return false;
@@ -188,7 +193,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ...parseProp(swarm.reportedMediaURLs),
             ...parseProp(swarm.capturedMediaURLs),
             ...parseProp(swarm.mediaURLs),
-          ].filter(isSafeMediaUrl);
+          ].filter(isSafeMediaURL);
 
           const popupContent = document.createElement('div');
           popupContent.className = 'swarm-popup';
