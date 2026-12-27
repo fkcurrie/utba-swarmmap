@@ -5,8 +5,10 @@ package handlers
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -171,4 +173,58 @@ func (h *Handlers) getSession(r *http.Request) *models.Session {
 	}
 
 	return session
+}
+
+type rateLimitEntry struct {
+	count   int
+	resetAt time.Time
+}
+
+// NewRateLimitMiddleware returns a fixed-window per-IP rate limiter middleware.
+func NewRateLimitMiddleware(maxReqs int, window time.Duration) func(http.Handler) http.Handler {
+	var mu sync.Mutex
+	buckets := make(map[string]rateLimitEntry)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := clientIP(r)
+			now := time.Now()
+
+			mu.Lock()
+			if len(buckets) > 1024 {
+				for k, v := range buckets {
+					if now.After(v.resetAt) {
+						delete(buckets, k)
+					}
+				}
+			}
+			entry, exists := buckets[ip]
+			if !exists || now.After(entry.resetAt) {
+				entry = rateLimitEntry{count: 0, resetAt: now.Add(window)}
+			}
+			if entry.count >= maxReqs {
+				mu.Unlock()
+				http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+				return
+			}
+			entry.count++
+			buckets[ip] = entry
+			mu.Unlock()
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if idx := strings.IndexByte(xff, ','); idx >= 0 {
+			return strings.TrimSpace(xff[:idx])
+		}
+		return strings.TrimSpace(xff)
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
