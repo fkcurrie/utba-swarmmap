@@ -107,6 +107,12 @@ test('deployment validation - basic elements and assets', async ({
       if (text.includes('Mapbox library failed to load')) return;
       if (text.includes('MapLibre GL JS is not loaded')) return;
       if (text.includes('Map initialization error')) return;
+      if (text.includes('tiles.openfreemap.org')) return;
+      if (
+        text.includes('TypeError: Failed to fetch') &&
+        text.includes('maplibre-gl')
+      )
+        return;
       if (
         text.includes('track_visit') ||
         text.includes('Failed to track visit')
