@@ -42,9 +42,11 @@ The application can be configured using the following environment variables:
 - `GOOGLE_CLIENT_SECRET`: Required for Google OAuth.
 - `GITHUB_TOKEN`: Required for feedback submission. A Personal Access Token with repo scope.
 - `GITHUB_REPO`: (Optional) The GitHub repository where feedback issues will be created (default: `fkcurrie/utba-swarmmap`).
-- `GEMINI_MODEL`: (Optional) The Vertex AI Gemini model to use for feedback interpretation (e.g., `gemini-1.5-flash`, `gemini-2.0-flash`).
-- `GCP_LOCATION`: (Optional) The Google Cloud location for Vertex AI (default: `us-central1`).
-- `GCP_PROJECT_ID`: (Optional) The Google Cloud project ID (default: `utba-swarmmap`).
+- `GEMINI_PROJECT_ID`: (Optional) The GCP project ID used for Vertex AI Gemini calls (default: `gca-gke-2025`; authenticates via Application Default Credentials, e.g., `frank@sfle.ca` locally).
+- `GEMINI_MODEL`: (Optional) The Vertex AI Gemini model to use for feedback interpretation (default: `gemini-4-neon`).
+- `GEMINI_LOCATION`: (Optional) The Google Cloud location for Vertex AI Gemini (default: `global`, required for `gemini-4-neon`).
+- `GCP_LOCATION`: (Optional) Legacy fallback location for Vertex AI (default: `us-central1`).
+- `GCP_PROJECT_ID`: (Optional) The Google Cloud project ID for Firestore and Cloud Storage (default: `utba-swarmmap`).
 
 ## Local Development & Deployment
 
