@@ -17,6 +17,7 @@ import (
 	"cloud.google.com/go/storage"
 	"cloud.google.com/go/vertexai/genai"
 	"github.com/fkcurrie/utba-swarmmap/handlers"
+	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
@@ -149,6 +150,22 @@ func main() {
 		slog.Info("Vertex AI Gemini service initialized", "model", geminiModel, "location", gcpLocation)
 	}
 
+	siteCfg := models.DefaultSiteConfig()
+	siteCfg.AppName = getEnv("SITE_NAME", siteCfg.AppName)
+	siteCfg.Tagline = getEnv("SITE_TAGLINE", siteCfg.Tagline)
+	siteCfg.OriginLabel = getEnv("SITE_ORIGIN_LABEL", siteCfg.OriginLabel)
+	siteCfg.ContactEmail = getEnv("SITE_CONTACT_EMAIL", siteCfg.ContactEmail)
+	siteCfg.DSAREmail = getEnv("SITE_DSAR_EMAIL", siteCfg.ContactEmail)
+	if v, err := strconv.ParseFloat(getEnv("SITE_DEFAULT_LAT", ""), 64); err == nil {
+		siteCfg.DefaultLat = v
+	}
+	if v, err := strconv.ParseFloat(getEnv("SITE_DEFAULT_LNG", ""), 64); err == nil {
+		siteCfg.DefaultLng = v
+	}
+	if v, err := strconv.Atoi(getEnv("SITE_DEFAULT_ZOOM", "")); err == nil && v > 0 {
+		siteCfg.DefaultZoom = v
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:             dataStore,
@@ -157,6 +174,7 @@ func main() {
 		GitHubService:     &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
 		AIService:         aiService,
 		GoogleOAuthConfig: googleOAuthConfig,
+		SiteConfig:        siteCfg,
 		Version:           version,
 		BuildDate:         buildDate,
 		Templates:         templates,
@@ -202,13 +220,13 @@ func main() {
 	// Root handler matches "/" exactly. Go 1.22+ patterns with "GET" also match "HEAD".
 	// We use the exact match pattern /{$} to ensure it doesn't act as a catch-all for other paths.
 	mux.HandleFunc("GET /{$}", h.IndexHandler)
+	mux.HandleFunc("GET /terms", h.TermsHandler)
+	mux.HandleFunc("GET /privacy", h.PrivacyHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
 	mux.HandleFunc("GET /register", h.RegisterPageHandler)
 	mux.HandleFunc("GET /auth/google", h.GoogleLoginHandler)
 	mux.HandleFunc("GET /auth/google/callback", h.GoogleCallbackHandler)
-	mux.HandleFunc("GET /auth/apple", h.AppleLoginHandler)
-	mux.HandleFunc("GET /auth/apple/callback", h.AppleCallbackHandler)
 	mux.HandleFunc("POST /auth/login", h.UsernameLoginHandler)
 	mux.HandleFunc("POST /auth/register", h.UsernameRegisterHandler)
 	mux.HandleFunc("GET /auth/verify-email", h.VerifyEmailHandler)

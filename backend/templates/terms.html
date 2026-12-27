@@ -1,0 +1,29 @@
+<!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
+{{template "header.html" .}}
+
+<div class="container mt-5 pt-5 pb-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <h1 class="h2 fw-bold mb-3">Terms of Service &amp; Liability Disclaimer</h1>
+            <p class="text-muted">Applies to {{.Site.AppName}}.</p>
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body p-4">
+                    <h2 class="h5 fw-bold">1. Coordination Platform Only</h2>
+                    <p>This platform connects members of the public with independent local beekeepers and organisations willing to assess or collect honeybee swarms. {{.Site.AppName}} does not perform removals, employ collectors, or guarantee response times or outcomes.</p>
+
+                    <h2 class="h5 fw-bold mt-4">2. Emergencies &amp; Lookalike Species</h2>
+                    <p>If anyone is experiencing an allergic reaction or immediate medical emergency, contact your local emergency services immediately. Volunteer collectors generally handle accessible honeybee swarms only—not wasps, hornets, bumblebees, or structural colony removals.</p>
+
+                    <h2 class="h5 fw-bold mt-4">3. Limitation of Liability</h2>
+                    <p>Use of this service and any interaction between reporters, landowners, and collectors is at the participants' own risk. To the fullest extent permitted by applicable law, {{.Site.AppName}} and its operators disclaim liability for injury, property damage, stings, or regulatory non-compliance.</p>
+
+                    <h2 class="h5 fw-bold mt-4">4. Acceptable Use</h2>
+                    <p>Do not submit false reports, unlawful content, malicious files, or automated spam. Contact <a href="mailto:{{.Site.ContactEmail}}">{{.Site.ContactEmail}}</a> with questions.</p>
+                </div>
+            </div>
+            <p class="small text-muted">Note: This summary is provided for operational transparency and does not constitute legal advice.</p>
+        </div>
+    </div>
+</div>
+
+{{template "footer.html" .}}

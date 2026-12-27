@@ -35,7 +35,7 @@ type VertexAIService struct {
 func (s *VertexAIService) InterpretFeedback(ctx context.Context, rawText string, feedbackType string, fbCtx FeedbackContext) (string, error) {
 	model := s.Client.GenerativeModel(s.Model)
 
-	prompt := fmt.Sprintf(`You are a Product Manager and QA Engineer. Your task is to take raw user feedback from a web application called "UTBA Swarm Map" and turn it into a professional, actionable GitHub issue.
+	prompt := fmt.Sprintf(`You are a Product Manager and QA Engineer. Your task is to take raw user feedback from the swarm mapping web application and turn it into a professional, actionable GitHub issue.
 
 Input:
 - Feedback Type: %s
