@@ -159,36 +159,94 @@ document.addEventListener('DOMContentLoaded', function () {
           const parseProp = (prop) => {
             if (typeof prop === 'string') {
               try {
-                return JSON.parse(prop);
+                const parsed = JSON.parse(prop);
+                return Array.isArray(parsed) ? parsed : [];
               } catch {
                 return [];
               }
             }
-            return prop || [];
+            return Array.isArray(prop) ? prop : [];
+          };
+
+          const isLocalPage =
+            window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1';
+          const isSafeMediaURL = (raw) => {
+            if (typeof raw !== 'string') return false;
+            try {
+              const parsed = new URL(raw);
+              if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+                return true;
+              }
+              return (
+                isLocalPage &&
+                parsed.protocol === 'http:' &&
+                (parsed.hostname === 'localhost' ||
+                  parsed.hostname === '127.0.0.1')
+              );
+            } catch {
+              return false;
+            }
           };
 
           const allMedia = [
             ...parseProp(swarm.reportedMediaURLs),
             ...parseProp(swarm.capturedMediaURLs),
             ...parseProp(swarm.mediaURLs),
-          ];
+          ].filter(isSafeMediaURL);
 
-          let popupContent = `
-              <div class="swarm-popup">
-                <h6 class="mb-1"><strong>${swarm.displayStatus}</strong></h6>
-                <p class="mb-1 text-muted small"><i class="fa-solid fa-location-dot me-1"></i> ${swarm.nearestIntersection}</p>
-                <p class="mb-2 small"><i class="fa-regular fa-clock me-1"></i> ${new Date(swarm.reportedTimestamp).toLocaleString()}</p>
-                <div class="p-2 bg-light rounded small mb-2">${swarm.description}</div>
-            `;
+          const popupContent = document.createElement('div');
+          popupContent.className = 'swarm-popup';
+
+          const statusHeading = document.createElement('h6');
+          statusHeading.className = 'mb-1';
+          const statusStrong = document.createElement('strong');
+          statusStrong.textContent = swarm.displayStatus || '';
+          statusHeading.appendChild(statusStrong);
+          popupContent.appendChild(statusHeading);
+
+          const locP = document.createElement('p');
+          locP.className = 'mb-1 text-muted small';
+          const locIcon = document.createElement('i');
+          locIcon.className = 'fa-solid fa-location-dot me-1';
+          locP.appendChild(locIcon);
+          locP.appendChild(
+            document.createTextNode(` ${swarm.nearestIntersection || ''}`),
+          );
+          popupContent.appendChild(locP);
+
+          const timeP = document.createElement('p');
+          timeP.className = 'mb-2 small';
+          const timeIcon = document.createElement('i');
+          timeIcon.className = 'fa-regular fa-clock me-1';
+          timeP.appendChild(timeIcon);
+          timeP.appendChild(
+            document.createTextNode(
+              ` ${new Date(swarm.reportedTimestamp).toLocaleString()}`,
+            ),
+          );
+          popupContent.appendChild(timeP);
+
+          const descDiv = document.createElement('div');
+          descDiv.className = 'p-2 bg-light rounded small mb-2';
+          descDiv.textContent = swarm.description || '';
+          popupContent.appendChild(descDiv);
 
           if (allMedia.length > 0) {
-            popupContent += `
-                <div class="d-grid">
-                    <button class="btn btn-sm btn-primary view-media-btn" data-media-urls='${JSON.stringify(allMedia)}'>
-                        <i class="fa-solid fa-images me-1"></i> View ${allMedia.length} Photo/Video
-                    </button>
-                </div>
-            `;
+            const mediaWrap = document.createElement('div');
+            mediaWrap.className = 'd-grid';
+            const mediaBtn = document.createElement('button');
+            mediaBtn.type = 'button';
+            mediaBtn.className = 'btn btn-sm btn-primary view-media-btn';
+            mediaBtn.dataset.mediaUrls = JSON.stringify(allMedia);
+            const mediaIcon = document.createElement('i');
+            mediaIcon.className = 'fa-solid fa-images me-1';
+            mediaBtn.appendChild(mediaIcon);
+            mediaBtn.appendChild(
+              document.createTextNode(` View ${allMedia.length} Photo/Video`),
+            );
+            mediaWrap.appendChild(mediaBtn);
+            popupContent.appendChild(mediaWrap);
           }
 
           if (
@@ -196,15 +254,33 @@ document.addEventListener('DOMContentLoaded', function () {
             swarm.reporterPhone ||
             swarm.reporterEmail
           ) {
-            popupContent +=
-              '<hr class="my-2"><small><strong>Reporter Contact:</strong><br>';
-            if (swarm.reporterName)
-              popupContent += `Name: ${swarm.reporterName}<br>`;
-            if (swarm.reporterPhone)
-              popupContent += `Phone: ${swarm.reporterPhone}<br>`;
-            if (swarm.reporterEmail)
-              popupContent += `Email: ${swarm.reporterEmail}<br>`;
-            popupContent += '</small>';
+            const hr = document.createElement('hr');
+            hr.className = 'my-2';
+            popupContent.appendChild(hr);
+            const contactSmall = document.createElement('small');
+            const contactTitle = document.createElement('strong');
+            contactTitle.textContent = 'Reporter Contact:';
+            contactSmall.appendChild(contactTitle);
+            contactSmall.appendChild(document.createElement('br'));
+            if (swarm.reporterName) {
+              contactSmall.appendChild(
+                document.createTextNode(`Name: ${swarm.reporterName}`),
+              );
+              contactSmall.appendChild(document.createElement('br'));
+            }
+            if (swarm.reporterPhone) {
+              contactSmall.appendChild(
+                document.createTextNode(`Phone: ${swarm.reporterPhone}`),
+              );
+              contactSmall.appendChild(document.createElement('br'));
+            }
+            if (swarm.reporterEmail) {
+              contactSmall.appendChild(
+                document.createTextNode(`Email: ${swarm.reporterEmail}`),
+              );
+              contactSmall.appendChild(document.createElement('br'));
+            }
+            popupContent.appendChild(contactSmall);
           }
           if (
             window.USER_ROLE &&
@@ -214,23 +290,40 @@ document.addEventListener('DOMContentLoaded', function () {
             ['Reported', 'Verified'].includes(swarm.status) &&
             !swarm.assignedCollectorID
           ) {
-            popupContent += `
-                <div class="d-grid mt-2 pt-2 border-top">
-                    <form action="/claim_swarm" method="POST">
-                        <input type="hidden" name="swarmID" value="${swarm.id}">
-                        <input type="hidden" name="csrf_token" value="${window.CSRF_TOKEN}">
-                        <button type="submit" class="btn btn-sm btn-success w-100">
-                            <i class="fa-solid fa-hand-holding-heart me-1"></i> Claim Swarm
-                        </button>
-                    </form>
-                </div>
-            `;
+            const claimWrap = document.createElement('div');
+            claimWrap.className = 'd-grid mt-2 pt-2 border-top';
+            const claimForm = document.createElement('form');
+            claimForm.action = '/claim_swarm';
+            claimForm.method = 'POST';
+
+            const swarmInput = document.createElement('input');
+            swarmInput.type = 'hidden';
+            swarmInput.name = 'swarmID';
+            swarmInput.value = swarm.id || '';
+            claimForm.appendChild(swarmInput);
+
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrf_token';
+            csrfInput.value = window.CSRF_TOKEN || '';
+            claimForm.appendChild(csrfInput);
+
+            const claimBtn = document.createElement('button');
+            claimBtn.type = 'submit';
+            claimBtn.className = 'btn btn-sm btn-success w-100';
+            const claimIcon = document.createElement('i');
+            claimIcon.className = 'fa-solid fa-hand-holding-heart me-1';
+            claimBtn.appendChild(claimIcon);
+            claimBtn.appendChild(document.createTextNode(' Claim Swarm'));
+            claimForm.appendChild(claimBtn);
+
+            claimWrap.appendChild(claimForm);
+            popupContent.appendChild(claimWrap);
           }
-          popupContent += '</div>';
 
           new mapboxgl.Popup()
             .setLngLat(coordinates)
-            .setHTML(popupContent)
+            .setDOMContent(popupContent)
             .addTo(map);
         });
 
