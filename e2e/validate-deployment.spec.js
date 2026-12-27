@@ -7,9 +7,16 @@ test('deployment validation - basic elements and assets', async ({
 }, testInfo) => {
   const failedRequests = [];
   const consoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
 
   const baseURL = testInfo.project.use.baseURL || 'default';
   console.log(`Validating deployment at: ${baseURL}`);
+  const origin = baseURL !== 'default' ? new URL(baseURL).origin : '';
+
+  page.on('pageerror', (err) => {
+    pageErrors.push(err && err.message ? err.message : String(err));
+  });
 
   // Grant geolocation permissions to prevent browser prompts and ensure main.js logic can proceed
   if (baseURL !== 'default') {
@@ -55,12 +62,11 @@ test('deployment validation - basic elements and assets', async ({
     failedRequests.push(`${url}: ${errorText}`);
   });
 
-  // Track HTTP errors (4xx, 5xx)
+  // Track HTTP errors (4xx, 5xx) — fail immediately on internal 5xx (including /api/track_visit)
   page.on('response', (response) => {
     const status = response.status();
     const url = response.url();
     if (status >= 400) {
-      // Ignore known Mapbox or external 4xx/5xx if necessary
       if (
         url.includes('mapbox.com') ||
         url.includes('events.mapbox.com') ||
@@ -75,6 +81,9 @@ test('deployment validation - basic elements and assets', async ({
         return;
       }
       console.log(`HTTP ${status} for ${url}`);
+      if (status >= 500 && (!origin || url.startsWith(origin))) {
+        serverErrors.push(`HTTP ${status} for ${url}`);
+      }
     }
   });
 
@@ -121,12 +130,60 @@ test('deployment validation - basic elements and assets', async ({
     );
   });
 
-  // 1. Verify platform landing page (/) has no city-specific map or legend
+  // 1. Verify platform landing page (/) has no city-specific map, legend, test clubs, or raw GCP region IDs
   await expect(page).toHaveTitle(/SwarmMap|UTBA Swarm Map/i);
   await expect(page.locator('#findHubBtn')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('a[href="/map"]').first()).toBeVisible();
   await expect(page.locator('#map')).toHaveCount(0);
   await expect(page.locator('#legendTitle')).toHaveCount(0);
+  const landingText = await page.locator('body').innerText();
+  expect(landingText).toMatch(/Choose your country/i);
+  expect(landingText).not.toMatch(
+    /toronto-test-club|london-test-club|sydney-test-club|northamerica-northeast2|europe-west1|asia-southeast1/,
+  );
+
+  // 1b. Exercise Launch a Club Hub modal submission (intercepted so Firestore stays clean)
+  let capturedApplyPayload = null;
+  await page.route('**/api/organizations/apply', async (route) => {
+    capturedApplyPayload = JSON.parse(route.request().postData() || '{}');
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        slug: capturedApplyPayload.slug,
+        status: 'pending',
+      }),
+    });
+  });
+  await page
+    .getByRole('button', { name: /Launch a Club Hub/i })
+    .first()
+    .click();
+  const applyModal = page.locator('#applyOrgModal');
+  await expect(applyModal).toBeVisible({ timeout: 15000 });
+  await applyModal.locator('#orgName').fill('Smoke Test Apiaries');
+  await applyModal.locator('#orgSlug').fill('smoke-test-apiaries');
+  await applyModal.locator('#orgRegion').selectOption('eur');
+  await applyModal.locator('#orgCountry').fill('gb');
+  await applyModal.locator('#orgDisableGlobalAI').check();
+  await applyModal.locator('#orgEmail').fill('smoke@example.org');
+  await applyModal.locator('#orgLat').fill('51.5074');
+  await applyModal.locator('#orgLng').fill('-0.1278');
+  await applyModal.locator('#orgRadius').fill('30');
+  await applyModal.locator('#applyOrgSubmitBtn').click();
+  await expect(applyModal.locator('#applyOrgStatus')).toContainText(
+    /pending platform review/i,
+    { timeout: 10000 },
+  );
+  expect(capturedApplyPayload).toMatchObject({
+    slug: 'smoke-test-apiaries',
+    dataRegion: 'eur',
+    preferredCountry: 'GB',
+    disableGlobalAI: true,
+  });
+  await page.unroute('**/api/organizations/apply');
+  await applyModal.locator('.btn-close').click();
+  await expect(applyModal).not.toBeVisible({ timeout: 10000 });
 
   // Navigate to /map for live swarm map, legend, and report modal checks
   await page.goto('/map', { waitUntil: 'load', timeout: 30000 });
@@ -198,14 +255,19 @@ test('deployment validation - basic elements and assets', async ({
     throw error;
   }
 
-  // Check if CSS is applied (map should have height set in style.css or inline)
-  const mapHeight = await map.evaluate(
-    (el) => window.getComputedStyle(el).height,
+  // Check if CSS is applied (map should be bounded between 280px and 540px to prevent scroll traps)
+  const mapHeightPx = parseInt(
+    await map.evaluate((el) => window.getComputedStyle(el).height),
+    10,
   );
   expect(
-    parseInt(mapHeight),
-    `Map height should be at least 350px, but got ${mapHeight}`,
-  ).toBeGreaterThanOrEqual(350);
+    mapHeightPx,
+    `Map height should be at least 280px, but got ${mapHeightPx}px`,
+  ).toBeGreaterThanOrEqual(280);
+  expect(
+    mapHeightPx,
+    `Map height should be at most 540px to avoid trapping page scroll, but got ${mapHeightPx}px`,
+  ).toBeLessThanOrEqual(540);
 
   const legend = page.locator('#legendTitle');
   await expect(legend).toBeVisible({ timeout: 15000 });
@@ -278,15 +340,67 @@ test('deployment validation - basic elements and assets', async ({
   await expect(submitBtn).toBeVisible();
   await expect(submitBtn).toHaveText(/Submit Report/i);
 
+  // Reporter email must be optional (placeholder says optional, must not block submit)
+  await expect(modal.locator('#reporterEmail')).not.toHaveAttribute(
+    'required',
+    /.*/,
+  );
+
   const cameraBtn = modal.locator('button:has-text("Camera")');
   await expect(cameraBtn).toBeVisible();
 
   const videoBtn = modal.locator('button:has-text("Video")');
   await expect(videoBtn).toBeVisible();
 
-  // Close the modal via close button
-  await modal.locator('.btn-close').click();
-  await expect(modal).not.toBeVisible({ timeout: 15000 });
+  // Actually fill & submit Report a Swarm with email left blank (mocked endpoints so Firestore stays clean)
+  let prepareCalled = false;
+  let confirmCalled = false;
+  const dialogs = [];
+  const dialogHandler = async (dialog) => {
+    dialogs.push(dialog.message());
+    await dialog.accept();
+  };
+  page.on('dialog', dialogHandler);
+  await page.route('**/prepare_swarm', async (route) => {
+    prepareCalled = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        referenceID: 'ref-e2e-smoke',
+        description: 'Smoke test swarm',
+        latitude: '43.6532',
+        longitude: '-79.3832',
+        nearestIntersection: 'Queen St & Yonge St',
+        mediaURLs: [],
+      }),
+    });
+  });
+  await page.route('**/confirm_swarm', async (route) => {
+    confirmCalled = true;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'ok' }),
+    });
+  });
+
+  await modal.locator('#reporterName').fill('Smoke Reporter');
+  await modal.locator('#reporterPhone').fill('4165550199');
+  await modal.locator('#intersection').fill('Queen St & Yonge St');
+  await modal.locator('#description').fill('Football-sized cluster');
+  await submitBtn.click();
+  await expect.poll(() => prepareCalled, { timeout: 10000 }).toBe(true);
+  await expect.poll(() => confirmCalled, { timeout: 10000 }).toBe(true);
+  await expect
+    .poll(() => dialogs.some((d) => /submitted successfully/i.test(d)), {
+      timeout: 10000,
+    })
+    .toBe(true);
+  page.off('dialog', dialogHandler);
+  await page.unroute('**/prepare_swarm');
+  await page.unroute('**/confirm_swarm');
+  await page.waitForLoadState('load', { timeout: 30000 }).catch(() => {});
 
   // 4. Verify map is initialized or a fallback alert is present
   console.log('Verifying map state...');
@@ -304,14 +418,23 @@ test('deployment validation - basic elements and assets', async ({
     `Found ${failedRequests.length} failed requests: ${failedRequests.join(', ')}`,
   ).toHaveLength(0);
 
-  // 6. Verify no console errors
+  // 6. Verify no console errors, uncaught JS exceptions, or internal 5xx responses
   if (consoleErrors.length > 0) {
     console.error('Console errors:', consoleErrors);
   }
-  // We might allow some minor console errors, but generally want none
   expect(
     consoleErrors,
     `Found ${consoleErrors.length} console errors: ${consoleErrors.join(', ')}`,
+  ).toHaveLength(0);
+
+  expect(
+    pageErrors,
+    `Found ${pageErrors.length} uncaught JS errors: ${pageErrors.join(', ')}`,
+  ).toHaveLength(0);
+
+  expect(
+    serverErrors,
+    `Found ${serverErrors.length} internal 5xx responses: ${serverErrors.join(', ')}`,
   ).toHaveLength(0);
 
   // 7. Verify map is rendered (if initialized)
