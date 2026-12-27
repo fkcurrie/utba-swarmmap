@@ -149,21 +149,30 @@ func main() {
 		slog.Info("Vertex AI Gemini service initialized", "model", geminiModel, "location", gcpLocation)
 	}
 
+	platformAdminEmails := map[string]bool{}
+	for _, raw := range strings.Split(os.Getenv("PLATFORM_ADMIN_EMAILS"), ",") {
+		if email := strings.ToLower(strings.TrimSpace(raw)); email != "" {
+			platformAdminEmails[email] = true
+		}
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
-		Store:             dataStore,
-		SwarmService:      swarmService,
-		LocationService:   locationService,
-		GitHubService:     &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
-		AIService:         aiService,
-		GoogleOAuthConfig: googleOAuthConfig,
-		Version:           version,
-		BuildDate:         buildDate,
-		Templates:         templates,
-		FrontendAssetsURL: frontendAssetsURL,
-		MapboxToken:       mapboxToken,
-		GithubToken:       githubToken,
-		GithubRepo:        githubRepo,
+		Store:               dataStore,
+		PlatformStore:       dataStore,
+		SwarmService:        swarmService,
+		LocationService:     locationService,
+		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
+		AIService:           aiService,
+		GoogleOAuthConfig:   googleOAuthConfig,
+		PlatformAdminEmails: platformAdminEmails,
+		Version:             version,
+		BuildDate:           buildDate,
+		Templates:           templates,
+		FrontendAssetsURL:   frontendAssetsURL,
+		MapboxToken:         mapboxToken,
+		GithubToken:         githubToken,
+		GithubRepo:          githubRepo,
 	}
 
 	mux := http.NewServeMux()
@@ -224,8 +233,10 @@ func main() {
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
 	mux.Handle("POST /api/feedback", h.WithSession(h.VerifyCSRF(http.HandlerFunc(h.FeedbackHandler))))
 	mux.Handle("GET /api/visits", h.RequireAuth(h.RequireRole("site_admin", http.HandlerFunc(h.VisitsAPIHandler))))
-	mux.HandleFunc("GET /bootstrap", h.BootstrapHandler)
-	mux.HandleFunc("POST /bootstrap", h.BootstrapHandler)
+
+	// Platform owner console (Google OAuth only, PLATFORM_ADMIN_EMAILS allowlist)
+	mux.Handle("GET /platform", h.RequirePlatformAdmin(http.HandlerFunc(h.PlatformConsoleHandler)))
+	mux.Handle("POST /platform/config", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateConfigHandler))))
 
 	// Authenticated routes
 	mux.Handle("GET /dashboard", h.RequireAuth(http.HandlerFunc(h.DashboardHandler)))

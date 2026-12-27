@@ -20,20 +20,22 @@ type AIService interface {
 }
 
 type Handlers struct {
-	Store             store.Storer
-	SwarmService      service.SwarmService
-	LocationService   LocationService
-	GitHubService     GitHubService
-	AIService         AIService
-	GoogleOAuthConfig *oauth2.Config
-	AppleOAuthConfig  *oauth2.Config
-	Version           string
-	BuildDate         string
-	Templates         *template.Template
-	FrontendAssetsURL string
-	MapboxToken       string
-	GithubToken       string
-	GithubRepo        string
+	Store               store.Storer
+	PlatformStore       store.PlatformStorer
+	SwarmService        service.SwarmService
+	LocationService     LocationService
+	GitHubService       GitHubService
+	AIService           AIService
+	GoogleOAuthConfig   *oauth2.Config
+	AppleOAuthConfig    *oauth2.Config
+	PlatformAdminEmails map[string]bool
+	Version             string
+	BuildDate           string
+	Templates           *template.Template
+	FrontendAssetsURL   string
+	MapboxToken         string
+	GithubToken         string
+	GithubRepo          string
 }
 
 func (h *Handlers) jsonError(w http.ResponseWriter, message string, code int) {

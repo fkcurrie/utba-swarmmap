@@ -86,7 +86,7 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	h.createSessionAndRedirect(w, r, user)
+	h.createSessionAndRedirect(w, r, user, "password")
 }
 
 // UsernameRegisterHandler handles registration requests with username and password.
@@ -225,12 +225,13 @@ func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	h.renderMessagePage(w, "Email Verified", "Your email has been verified. You can now log in.")
 }
 
-func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Request, user *models.User) {
+func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Request, user *models.User, authProvider string) {
 	session := models.Session{
-		UserID:    user.ID,
-		Username:  user.Email,
-		Role:      user.Role,
-		ExpiresAt: time.Now().Add(24 * time.Hour),
+		UserID:       user.ID,
+		Username:     user.Email,
+		Role:         user.Role,
+		AuthProvider: authProvider,
+		ExpiresAt:    time.Now().Add(24 * time.Hour),
 	}
 	sessionID, err := h.Store.CreateSession(r.Context(), session)
 	if err != nil {
@@ -619,5 +620,5 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.createSessionAndRedirect(w, r, existingUser)
+	h.createSessionAndRedirect(w, r, existingUser, "google")
 }
