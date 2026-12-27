@@ -1,0 +1,46 @@
+<!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
+{{template "header.html" .}}
+
+<div class="container mt-5 pt-5 pb-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="d-flex align-items-center justify-content-between mb-4">
+                <div>
+                    <h1 class="h2 fw-bold mb-1">About</h1>
+                    <p class="text-muted mb-0">Release history and recent improvements.</p>
+                </div>
+                <span class="badge bg-warning text-dark fs-6 px-3 py-2">v{{.Version}}</span>
+            </div>
+
+            {{range .MonthGroups}}
+            <section class="mb-4">
+                <h2 class="h5 fw-bold border-bottom pb-2 mb-3">{{.Month}}</h2>
+                {{range .Entries}}
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold">{{.Title}}</span>
+                            <span class="small text-muted">v{{.Version}} &bull; {{.Date}}</span>
+                        </div>
+                        <span class="badge bg-light text-dark border mb-2">{{.Category}}</span>
+                        <p class="mb-0 text-muted small">{{.Description}}</p>
+                    </div>
+                </div>
+                {{end}}
+            </section>
+            {{else}}
+            <p class="text-muted">No release notes published yet.</p>
+            {{end}}
+        </div>
+    </div>
+</div>
+
+<script>
+    try {
+        localStorage.setItem('swarmmap_seen_version', '{{.Version}}');
+    } catch {
+        // Ignore storage errors in private browsing.
+    }
+</script>
+
+{{template "footer.html" .}}
