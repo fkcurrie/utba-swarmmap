@@ -19,6 +19,7 @@ import (
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -165,6 +166,33 @@ func (m *MockStore) DeleteUser(_ context.Context, userID string) error {
 		}
 	}
 	return nil // User not found
+}
+
+func (m *MockStore) MutateSwarm(_ context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error {
+	if m.ReturnError {
+		return http.ErrHandlerTimeout
+	}
+	for i := range m.Swarms {
+		if m.Swarms[i].ID == swarmID {
+			current := m.Swarms[i]
+			updates, err := fn(&current)
+			if err != nil {
+				return err
+			}
+			for _, update := range updates {
+				switch update.Path {
+				case "status":
+					m.Swarms[i].Status = update.Value.(string)
+				case "assignedCollectorID":
+					m.Swarms[i].AssignedCollectorID = update.Value.(string)
+				case "assignedCollectorEmail":
+					m.Swarms[i].AssignedCollectorEmail = update.Value.(string)
+				}
+			}
+			return nil
+		}
+	}
+	return store.ErrNotFound
 }
 
 func (m *MockStore) UpdateSwarm(_ context.Context, swarmID string, updates []firestore.Update) error {
@@ -1083,7 +1111,7 @@ func TestPromoteUserHandler(t *testing.T) {
 func TestUpdateSwarmStatusHandler(t *testing.T) {
 	mockStore := &MockStore{
 		Swarms: []models.SwarmReport{
-			{ID: "test-swarm-id", Status: "Reported"},
+			{ID: "test-swarm-id", Status: "Claimed", AssignedCollectorID: "test-user"},
 		},
 		Sessions: map[string]models.Session{
 			"test-session-id": {UserID: "test-user", Role: "collector", ExpiresAt: time.Now().Add(1 * time.Hour)},
@@ -1119,7 +1147,7 @@ func TestUpdateSwarmStatusHandler(t *testing.T) {
 func TestAssignSwarmHandler(t *testing.T) {
 	mockStore := &MockStore{
 		Swarms: []models.SwarmReport{
-			{ID: "test-swarm-id"},
+			{ID: "test-swarm-id", Status: "Reported"},
 		},
 		Sessions: map[string]models.Session{
 			"test-session-id": {UserID: "test-user", Username: "test@example.com", Role: "collector", ExpiresAt: time.Now().Add(1 * time.Hour)},
