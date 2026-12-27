@@ -178,9 +178,22 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func adminRedirectTarget(session *models.Session) string {
+	if session != nil && session.Role == "site_admin" {
+		return "/admin"
+	}
+	return "/collector_admin"
+}
+
 func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -188,6 +201,28 @@ func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 	userID := r.FormValue("userID")
 	if userID == "" {
 		http.Error(w, "User ID required", http.StatusBadRequest)
+		return
+	}
+
+	allUsers, err := h.Store.GetAllUsers(r.Context())
+	if err != nil {
+		slog.Error("Failed to retrieve users before approve", "error", err)
+		http.Error(w, "Failed to retrieve users", http.StatusInternalServerError)
+		return
+	}
+	var target *models.User
+	for i := range allUsers {
+		if allUsers[i].ID == userID {
+			target = &allUsers[i]
+			break
+		}
+	}
+	if target == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+	if session.Role != "site_admin" && (target.Status != "pending" || target.Role != "collector") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -200,12 +235,18 @@ func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectTarget(session), http.StatusSeeOther)
 }
 
 func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -216,13 +257,39 @@ func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allUsers, err := h.Store.GetAllUsers(r.Context())
+	if err != nil {
+		slog.Error("Failed to retrieve users before reject", "error", err)
+		http.Error(w, "Failed to retrieve users", http.StatusInternalServerError)
+		return
+	}
+	var target *models.User
+	for i := range allUsers {
+		if allUsers[i].ID == userID {
+			target = &allUsers[i]
+			break
+		}
+	}
+	if target == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+	if target.Role == "site_admin" {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if session.Role != "site_admin" && (target.Status != "pending" || target.Role != "collector") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	if err := h.Store.DeleteUser(r.Context(), userID); err != nil {
 		slog.Error("Failed to reject user", "error", err, "userID", h.sanitize(userID)) // #nosec G706
 		http.Error(w, "Failed to reject user", http.StatusInternalServerError)
 		return
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectTarget(session), http.StatusSeeOther)
 }
 
 func (h *Handlers) DeleteSwarmHandler(w http.ResponseWriter, r *http.Request) {
