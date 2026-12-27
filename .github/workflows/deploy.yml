@@ -12,12 +12,15 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-  PROJECT_ID: utba-swarmmap
-  REGION: northamerica-northeast2
-  SERVICE: utba-swarmmap-backend
-  FRONTEND_SERVICE: utba-swarmmap-frontend
+  WIF_PROVIDER: projects/788888474344/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider
+  WIF_SERVICE_ACCOUNT: github-actions-deployer@swarmmap-core.iam.gserviceaccount.com
+  SERVICE: swarmmap-backend
+  FRONTEND_SERVICE: swarmmap-frontend
   REPO: swarmmap-repo
-  GCS_BUCKET_NAME: utba-swarmmap-media
+  GEMINI_PROJECT_ID: gca-gke-2025
+  GEMINI_MODEL: gemini-4-neon
+  GEMINI_LOCATION: global
+  PLATFORM_ADMIN_EMAILS: frank@sfle.ca,frank.currie@gmail.com
 
 jobs:
   security-gate:
@@ -155,14 +158,18 @@ jobs:
           path: verified-images/
           retention-days: 1
 
-  deploy:
-    name: Deploy to Cloud Run
+  deploy-staging:
+    name: Deploy Staging (swarmmap-staging)
     needs: security-gate
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
       issues: write
+    env:
+      PROJECT_ID: swarmmap-staging
+      REGION: us-central1
 
     steps:
       - name: Checkout Code
@@ -190,83 +197,49 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Google Auth
-        id: auth
+      - name: Google Auth (WIF)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
-          workload_identity_provider: 'projects/18499119240/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider'
-          service_account: 'github-actions-deployer@utba-swarmmap.iam.gserviceaccount.com'
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
       - name: Configure Docker
-        run: |
-          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+        run: gcloud auth configure-docker "${{ env.REGION }}-docker.pkg.dev" --quiet
 
-      - name: Tag and Push Frontend
+      - name: Push & Deploy Staging
+        id: deploy
         env:
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/frontend"
-          docker tag "swarmmap-frontend:$COMMIT_SHA" "$IMAGE_NAME:$COMMIT_SHA"
-          docker tag "swarmmap-frontend:$COMMIT_SHA" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:$COMMIT_SHA"
-          docker push "$IMAGE_NAME:latest"
+          FE_IMG="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/frontend:${COMMIT_SHA}"
+          BE_IMG="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/backend:${COMMIT_SHA}"
+          docker tag "swarmmap-frontend:${COMMIT_SHA}" "$FE_IMG"
+          docker tag "swarmmap-backend:${COMMIT_SHA}" "$BE_IMG"
+          docker push "$FE_IMG"
+          docker push "$BE_IMG"
 
-      - name: Deploy Frontend to Cloud Run
-        id: deploy-frontend
-        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
-        with:
-          service: ${{ env.FRONTEND_SERVICE }}
-          region: ${{ env.REGION }}
-          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/frontend:${{ github.sha }}
-          flags: --allow-unauthenticated
+          gcloud run deploy "$FRONTEND_SERVICE" \
+            --project="$PROJECT_ID" --region="$REGION" --image="$FE_IMG" \
+            --allow-unauthenticated --min-instances=0 --max-instances=1 \
+            --memory=256Mi --cpu=1 --cpu-throttling --quiet
+          FE_URL=$(gcloud run services describe "$FRONTEND_SERVICE" --project="$PROJECT_ID" --region="$REGION" --format="value(status.url)" --quiet)
 
-      - name: Get Backend URL
-        id: backend-url
-        run: |
-          URL=$(gcloud run services describe "${{ env.SERVICE }}" \
-            --platform=managed \
-            --region="${{ env.REGION }}" \
-            --format='value(status.url)' 2>/dev/null || echo "")
-          if [ -z "$URL" ]; then
-            PROJECT_NUMBER=$(gcloud projects describe "${{ env.PROJECT_ID }}" --format='value(projectNumber)')
-            URL="https://${{ env.SERVICE }}-${PROJECT_NUMBER}.${{ env.REGION }}.run.app"
-          fi
-          echo "url=$URL" >> $GITHUB_OUTPUT
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT_ID" --region="$REGION" --image="$BE_IMG" \
+            --allow-unauthenticated --min-instances=0 --max-instances=1 \
+            --memory=256Mi --cpu=1 --cpu-throttling \
+            --update-env-vars="^|^GCP_PROJECT_ID=${PROJECT_ID}|GCS_BUCKET_NAME=${PROJECT_ID}-media|FRONTEND_ASSETS_URL=${FE_URL}|GEMINI_PROJECT_ID=${GEMINI_PROJECT_ID}|GEMINI_MODEL=${GEMINI_MODEL}|GEMINI_LOCATION=${GEMINI_LOCATION}|PLATFORM_ADMIN_EMAILS=${PLATFORM_ADMIN_EMAILS}" \
+            --quiet
+          BE_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT_ID" --region="$REGION" --format="value(status.url)" --quiet)
+          echo "url=$BE_URL" >> "$GITHUB_OUTPUT"
 
-      - name: Tag and Push Backend
-        env:
-          COMMIT_SHA: ${{ github.sha }}
-        run: |
-          IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/backend"
-          docker tag "swarmmap-backend:$COMMIT_SHA" "$IMAGE_NAME:$COMMIT_SHA"
-          docker tag "swarmmap-backend:$COMMIT_SHA" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:$COMMIT_SHA"
-          docker push "$IMAGE_NAME:latest"
-
-      - name: Deploy Backend to Cloud Run
-        id: deploy-backend
-        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
-        with:
-          service: ${{ env.SERVICE }}
-          region: ${{ env.REGION }}
-          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/backend:${{ github.sha }}
-          flags: --allow-unauthenticated
-          env_vars: |
-            GOOGLE_REDIRECT_URL=${{ steps.backend-url.outputs.url }}/auth/google/callback
-            GCP_PROJECT_ID=${{ env.PROJECT_ID }}
-            GCS_BUCKET_NAME=${{ env.GCS_BUCKET_NAME }}
-          secrets: |
-            GOOGLE_CLIENT_ID=google-oauth-client-id:latest
-            GOOGLE_CLIENT_SECRET=google-oauth-client-secret:latest
-            MAPBOX_ACCESS_TOKEN=mapbox-access-token:latest
-            GITHUB_TOKEN=github-pat:latest
-      - name: Health Check
+      - name: Readiness Check (/readyz)
         id: health-check
         run: |
-          curl --retry 5 --retry-all-errors --retry-delay 5 -I --fail --silent --show-error "${{ steps.deploy-backend.outputs.url }}/healthz"
+          curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${{ steps.deploy.outputs.url }}/readyz"
 
       - name: Install Playwright Browsers
         run: |
@@ -275,30 +248,19 @@ jobs:
 
       - name: Post-Deployment Validation
         id: validation
+        env:
+          DEPLOYED_URL: ${{ steps.deploy.outputs.url }}
         run: |
-          # Use outputs directly to ensure we have the latest values
-          DEPLOYED_URL="${{ steps.deploy-backend.outputs.url }}"
-          BACKEND_URL="${{ steps.backend-url.outputs.url }}"
-          FINAL_URL="${DEPLOYED_URL:-$BACKEND_URL}"
-
-          echo "Validating deployment at URL: $FINAL_URL"
-          if [ -z "$FINAL_URL" ] || [ "$FINAL_URL" == "http://localhost:8085" ]; then
-            echo "Error: Could not determine deployment URL. DEPLOYED_URL='$DEPLOYED_URL', BACKEND_URL='$BACKEND_URL'"
-            exit 1
-          fi
-
-          echo "Waiting 5 seconds for service readiness..."
+          echo "Validating staging deployment at URL: $DEPLOYED_URL"
           sleep 5
-
-          # Pass DEPLOYED_URL explicitly to the test command
-          DEPLOYED_URL="$FINAL_URL" npx playwright test e2e/validate-deployment.spec.js --config e2e/playwright.config.js
+          npx playwright test e2e/validate-deployment.spec.js --config e2e/playwright.config.js
 
       - name: Handle Deployment Failure
         if: failure() && (steps.validation.outcome == 'failure' || steps.health-check.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COMMIT_SHA: ${{ github.sha }}
-          DEPLOY_URL: ${{ steps.deploy-backend.outputs.url }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
         run: |
           chmod +x scripts/handle-deployment-failure.sh
           ./scripts/handle-deployment-failure.sh \
@@ -312,6 +274,80 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: playwright-report
+          name: playwright-report-staging
           path: playwright-report/
           retention-days: 30
+
+  deploy-production:
+    name: Deploy Production (Core + NAM/EUR/APJ)
+    needs: security-gate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Download Verified Container Images
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-images
+          path: verified-images/
+
+      - name: Load Verified Container Images
+        run: |
+          gunzip -c verified-images/frontend.tar.gz | docker load
+          gunzip -c verified-images/backend.tar.gz | docker load
+
+      - name: Google Auth (WIF)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Configure Docker
+        run: |
+          gcloud auth configure-docker us-central1-docker.pkg.dev,northamerica-northeast2-docker.pkg.dev,europe-west1-docker.pkg.dev,asia-southeast1-docker.pkg.dev --quiet
+
+      - name: Push & Deploy Core and Regional Services
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          for entry in \
+            "swarmmap-nam:northamerica-northeast2" \
+            "swarmmap-eur:europe-west1" \
+            "swarmmap-apj:asia-southeast1" \
+            "swarmmap-core:us-central1"; do
+            IFS=":" read -r PROJECT REGION <<< "$entry"
+            FE_IMG="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/frontend:${COMMIT_SHA}"
+            BE_IMG="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/backend:${COMMIT_SHA}"
+            docker tag "swarmmap-frontend:${COMMIT_SHA}" "$FE_IMG"
+            docker tag "swarmmap-backend:${COMMIT_SHA}" "$BE_IMG"
+            docker push "$FE_IMG"
+            docker push "$BE_IMG"
+
+            gcloud run deploy "$FRONTEND_SERVICE" \
+              --project="$PROJECT" --region="$REGION" --image="$FE_IMG" \
+              --allow-unauthenticated --min-instances=0 --max-instances=1 \
+              --memory=256Mi --cpu=1 --cpu-throttling --quiet
+            FE_URL=$(gcloud run services describe "$FRONTEND_SERVICE" --project="$PROJECT" --region="$REGION" --format="value(status.url)" --quiet)
+
+            gcloud run deploy "$SERVICE" \
+              --project="$PROJECT" --region="$REGION" --image="$BE_IMG" \
+              --allow-unauthenticated --min-instances=0 --max-instances=1 \
+              --memory=256Mi --cpu=1 --cpu-throttling \
+              --update-env-vars="^|^GCP_PROJECT_ID=${PROJECT}|GCS_BUCKET_NAME=${PROJECT}-media|FRONTEND_ASSETS_URL=${FE_URL}|GEMINI_PROJECT_ID=${GEMINI_PROJECT_ID}|GEMINI_MODEL=${GEMINI_MODEL}|GEMINI_LOCATION=${GEMINI_LOCATION}|PLATFORM_ADMIN_EMAILS=${PLATFORM_ADMIN_EMAILS}" \
+              --quiet
+            BE_URL=$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format="value(status.url)" --quiet)
+            curl --retry 5 --retry-all-errors --retry-delay 5 --fail --silent --show-error "${BE_URL}/readyz"
+            echo "Verified ${PROJECT} (${BE_URL}/readyz)"
+          done

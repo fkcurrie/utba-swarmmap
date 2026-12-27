@@ -260,11 +260,13 @@ func main() {
 		slog.Warn("Static files directory not found or is not a directory, some assets will fail to load", "dir", staticDir)
 	}
 
-	// Health and utility routes
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+	// Health and utility routes (/healthz for local Docker checks; /readyz because Cloud Run GFE reserves /healthz)
+	healthHandler := func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
-	})
+	}
+	mux.HandleFunc("/healthz", healthHandler)
+	mux.HandleFunc("/readyz", healthHandler)
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
