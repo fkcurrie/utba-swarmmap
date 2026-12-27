@@ -361,8 +361,8 @@ func main() {
 	}
 	slog.Info("Starting server", "port", strings.ReplaceAll(strings.ReplaceAll(port, "\n", ""), "\r", ""), "version", strings.ReplaceAll(strings.ReplaceAll(version, "\n", ""), "\r", "")) // #nosec G706
 
-	// Apply security headers to all routes
-	handler := h.SecurityHeaders(mux)
+	// Apply security headers to all routes and enforce canonical www host when configured
+	handler := handlers.CanonicalHostRedirect(getEnv("CANONICAL_HOST", ""), h.SecurityHeaders(mux))
 
 	srv := &http.Server{
 		Addr:         ":" + port,
