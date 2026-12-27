@@ -258,6 +258,12 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 	_ = json.NewEncoder(w).Encode(org)
 }
 
+// ListResidencyCountriesHandler returns the supported country-to-GCP-region residency registry.
+func (h *Handlers) ListResidencyCountriesHandler(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(orgs.ListCountryResidencySpecs())
+}
+
 // OrgIntakeConfigHandler returns the non-PII intake configuration for a verified organisation.
 func (h *Handlers) OrgIntakeConfigHandler(w http.ResponseWriter, r *http.Request) {
 	if h.OrgStore == nil {

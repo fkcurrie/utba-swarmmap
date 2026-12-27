@@ -307,6 +307,7 @@ func main() {
 	orgApplyLimiter := handlers.NewRateLimitMiddleware(5, time.Minute)
 	mux.Handle("POST /api/organizations/apply", orgApplyLimiter(http.HandlerFunc(h.ApplyOrganizationHandler)))
 	mux.HandleFunc("GET /api/route_preview", h.RoutePreviewHandler)
+	mux.HandleFunc("GET /api/residency/countries", h.ListResidencyCountriesHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
 	mux.HandleFunc("GET /register", h.RegisterPageHandler)
