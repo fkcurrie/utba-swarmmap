@@ -78,21 +78,12 @@
                                             </td>
                                             <td class="small text-nowrap" data-label="Reported">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</td>
                                             <td class="text-end" data-label="Action">
-                                                {{if .AssignedCollectorID}}
-                                                    <form method="POST" action="/assign_swarm" class="d-inline">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="swarmID" value="{{.ID}}">
-                                                        <input type="hidden" name="action" value="unassign">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
-                                                    </form>
-                                                {{else}}
-                                                    <form method="POST" action="/assign_swarm" class="d-inline">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="swarmID" value="{{.ID}}">
-                                                        <input type="hidden" name="action" value="assign">
-                                                        <button type="submit" class="btn btn-sm btn-primary px-3">Claim</button>
-                                                    </form>
-                                                {{end}}
+                                                <form method="POST" action="/assign_swarm" class="d-inline">
+                                                    <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                    <input type="hidden" name="swarmID" value="{{.ID}}">
+                                                    <input type="hidden" name="action" value="assign">
+                                                    <button type="submit" class="btn btn-sm btn-primary px-3">Claim</button>
+                                                </form>
                                             </td>
                                         </tr>
                                         {{end}}
@@ -163,6 +154,14 @@
                                                     </form>
                                                 {{else}}
                                                     <i class="fa-solid fa-check-double text-success"></i>
+                                                {{end}}
+                                                {{if or (eq .Status "Reported") (eq .Status "Claimed") (eq .Status "Verified")}}
+                                                    <form method="POST" action="/assign_swarm" class="d-inline ms-1">
+                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                        <input type="hidden" name="swarmID" value="{{.ID}}">
+                                                        <input type="hidden" name="action" value="unassign">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
+                                                    </form>
                                                 {{end}}
                                             </td>
                                         </tr>
