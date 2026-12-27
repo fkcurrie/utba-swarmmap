@@ -166,6 +166,7 @@ func main() {
 		Templates:         templates,
 		FrontendAssetsURL: frontendAssetsURL,
 		MapboxToken:       mapboxToken,
+		BucketName:        bucketName,
 		GithubToken:       githubToken,
 		GithubRepo:        githubRepo,
 	}

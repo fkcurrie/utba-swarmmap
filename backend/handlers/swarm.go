@@ -10,7 +10,8 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
-	"path/filepath"
+	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -190,7 +191,28 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	reporterEmail := r.FormValue("reporterEmail")
 	reporterPhone := r.FormValue("reporterPhone")
 	reporterSessionID := r.FormValue("reporterSessionId")
-	mediaURLs := r.Form["mediaURLs"]
+	mediaURLs := make([]string, 0, len(r.Form["mediaURLs"]))
+	for _, rawURL := range r.Form["mediaURLs"] {
+		if err := validateMediaURL(rawURL, h.BucketName, swarmID); err != nil {
+			h.jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		mediaURLs = append(mediaURLs, rawURL)
+	}
+
+	// Validate every direct file upload BEFORE reserving the Firestore document
+	// or uploading any bytes to GCS.
+	form := r.MultipartForm
+	if form != nil && form.File != nil {
+		for _, files := range form.File {
+			for _, fileHeader := range files {
+				if err := h.validateFile(fileHeader); err != nil {
+					h.jsonError(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+			}
+		}
+	}
 
 	now := time.Now()
 	report := models.SwarmReport{
@@ -224,24 +246,25 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Handle direct file uploads after reserving the document
 	uploadedAny := false
-	form := r.MultipartForm
 	if form != nil && form.File != nil {
 		for _, files := range form.File {
 			for _, fileHeader := range files {
 				file, err := fileHeader.Open()
 				if err != nil {
 					slog.Error("Error opening uploaded file", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
+					h.jsonError(w, "Failed to open uploaded file", http.StatusInternalServerError)
+					return
 				}
-				url, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
+				uploadedURL, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
 				if closeErr := file.Close(); closeErr != nil {
 					slog.Warn("Failed to close file", "error", closeErr)
 				}
 				if err != nil {
 					slog.Error("Error uploading file to GCS", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
+					h.jsonError(w, "Failed to upload file to storage", http.StatusInternalServerError)
+					return
 				}
-				mediaURLs = append(mediaURLs, url)
+				mediaURLs = append(mediaURLs, uploadedURL)
 				uploadedAny = true
 			}
 		}
@@ -453,6 +476,34 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/swarmlist", http.StatusSeeOther)
 }
 
+func validateMediaURL(rawURL, bucketName, swarmID string) error {
+	if bucketName == "" {
+		return fmt.Errorf("media uploads are not configured")
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid media URL")
+	}
+	if parsed.Scheme != "https" || parsed.Host != "storage.googleapis.com" {
+		return fmt.Errorf("media URL must reference the application storage bucket")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("invalid media URL components")
+	}
+	if parsed.RawPath != "" || path.Clean(parsed.Path) != parsed.Path || rawURL != parsed.String() {
+		return fmt.Errorf("invalid media URL path")
+	}
+	expectedPrefix := fmt.Sprintf("/%s/%s/", bucketName, swarmID)
+	if !strings.HasPrefix(parsed.Path, expectedPrefix) {
+		return fmt.Errorf("media URL does not match swarm reference ID")
+	}
+	filename := strings.TrimPrefix(parsed.Path, expectedPrefix)
+	if filename == "" || strings.ContainsAny(filename, "/\\") || filename == "." || filename == ".." {
+		return fmt.Errorf("invalid media filename in URL")
+	}
+	return nil
+}
+
 func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
 	if fileHeader.Size > maxFileSize {
 		return fmt.Errorf("file %s is too large (max size is 50MB)", fileHeader.Filename)
@@ -464,32 +515,13 @@ func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
 	}
 	defer file.Close()
 
-	// Read the first 512 bytes to detect content type
+	// Read the first 512 bytes completely to detect content type and container magic bytes.
 	buffer := make([]byte, 512)
-	n, err := file.Read(buffer)
-	if err != nil && err != io.EOF {
+	n, err := io.ReadFull(file, buffer)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return fmt.Errorf("failed to read file %s: %v", fileHeader.Filename, err)
 	}
 
-	contentType := http.DetectContentType(buffer[:n])
-
-	if allowedImageTypes[contentType] || allowedVideoTypes[contentType] {
-		return nil
-	}
-
-	// Fallback to extension check for types not easily detected by DetectContentType
-	// (like some video formats)
-	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-	allowedExtensions := map[string]bool{
-		".heic": true, ".heif": true,
-		".mp4": true, ".webm": true, ".mov": true, ".avi": true, ".3gp": true, ".mpeg": true,
-		".ogv": true, ".ts": true, ".mkv": true, ".m4v": true,
-	}
-
-	if allowedExtensions[ext] {
-		slog.Info("File accepted by extension", "filename", h.sanitize(fileHeader.Filename), "extension", h.sanitize(ext), "contentType", h.sanitize(contentType)) // #nosec G706
-		return nil
-	}
-
-	return fmt.Errorf("file %s has unsupported type %s (extension: %s)", fileHeader.Filename, contentType, ext)
+	_, _, err = store.ValidateMediaHeader(fileHeader.Filename, buffer[:n])
+	return err
 }
