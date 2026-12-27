@@ -38,6 +38,7 @@ type Storer interface {
 	UpdateUserFields(ctx context.Context, userID string, fields map[string]interface{}) error
 	DeleteSwarm(ctx context.Context, swarmID string) error
 	UpdateSwarm(ctx context.Context, swarmID string, updates []firestore.Update) error
+	MutateSwarm(ctx context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error
 	GetAllUsers(ctx context.Context) ([]models.User, error)
 	TrackVisit(ctx context.Context, visitorID string) error
 	GetVisitCounts(ctx context.Context, days int) (map[string]int, error)
@@ -311,6 +312,9 @@ func (s *Store) DeleteSwarm(ctx context.Context, swarmID string) error {
 	return nil
 }
 
+// ErrNotFound is returned when a requested Firestore document does not exist.
+var ErrNotFound = errors.New("document not found")
+
 // UpdateSwarm updates a swarm report in Firestore.
 func (s *Store) UpdateSwarm(ctx context.Context, swarmID string, updates []firestore.Update) error {
 	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarmID).Update(ctx, updates)
@@ -318,6 +322,38 @@ func (s *Store) UpdateSwarm(ctx context.Context, swarmID string, updates []fires
 		return fmt.Errorf("failed to update swarm: %w", err)
 	}
 	return nil
+}
+
+// MutateSwarm atomically reads a swarm document inside a Firestore transaction,
+// passes it to fn to validate and compute updates, and writes the updates.
+func (s *Store) MutateSwarm(ctx context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error {
+	docRef := s.FirestoreClient.Collection(reportsCollection).Doc(swarmID)
+	return s.FirestoreClient.RunTransaction(ctx, func(_ context.Context, tx Transaction) error {
+		snap, err := tx.Get(docRef)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return ErrNotFound
+			}
+			return fmt.Errorf("failed to fetch swarm: %w", err)
+		}
+		if snap == nil || !snap.Exists() {
+			return ErrNotFound
+		}
+		var current models.SwarmReport
+		if err := snap.DataTo(&current); err != nil {
+			return fmt.Errorf("failed to decode swarm: %w", err)
+		}
+		current.ID = snap.ID()
+
+		updates, err := fn(&current)
+		if err != nil {
+			return err
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		return tx.Update(docRef, updates)
+	})
 }
 
 // GetAllUsers retrieves all users from Firestore.

@@ -307,9 +307,31 @@ func validateCoordinates(lat, lon string) (float64, float64, error) {
 	return latitude, longitude, nil
 }
 
+var (
+	errSwarmForbidden = errors.New("forbidden swarm mutation")
+	errSwarmConflict  = errors.New("swarm state conflict")
+
+	allowedSwarmStatuses = map[string]bool{
+		"Reported": true,
+		"Verified": true,
+		"Claimed":  true,
+		"Captured": true,
+	}
+)
+
+func isSwarmAdmin(session *models.Session) bool {
+	return session != nil && (session.Role == "collector_admin" || session.Role == "site_admin")
+}
+
 func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		h.jsonError(w, "Only POST method is allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		h.jsonError(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -339,15 +361,31 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 		h.jsonError(w, "Missing id or status in request", http.StatusBadRequest)
 		return
 	}
+	if !allowedSwarmStatuses[updateReq.Status] {
+		h.jsonError(w, "Invalid swarm status", http.StatusBadRequest)
+		return
+	}
 
 	currentTime := time.Now()
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "status", Value: updateReq.Status})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: currentTime})
-
-	if err := h.Store.UpdateSwarm(r.Context(), updateReq.ID, updates); err != nil {
-		slog.Error("Failed to update report in Firestore", "error", err, "id", h.sanitize(updateReq.ID)) // #nosec G706
-		h.jsonError(w, "Error updating report", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), updateReq.ID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmForbidden
+		}
+		return []firestore.Update{
+			{Path: "status", Value: updateReq.Status},
+			{Path: "lastUpdatedTimestamp", Value: currentTime},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			h.jsonError(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			h.jsonError(w, "Forbidden", http.StatusForbidden)
+		default:
+			slog.Error("Failed to update report in Firestore", "error", err, "id", h.sanitize(updateReq.ID)) // #nosec G706
+			h.jsonError(w, "Error updating report", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -368,7 +406,7 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -381,23 +419,52 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Swarm ID required", http.StatusBadRequest)
 		return
 	}
-
-	var updates []firestore.Update
-	switch action {
-	case "assign":
-		updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: session.UserID})
-		updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: session.Username})
-		updates = append(updates, firestore.Update{Path: "status", Value: "Claimed"})
-	case "unassign":
-		updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: ""})
-		updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: ""})
-		updates = append(updates, firestore.Update{Path: "status", Value: "Reported"})
+	if action != "assign" && action != "unassign" {
+		http.Error(w, "Invalid action", http.StatusBadRequest)
+		return
 	}
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
 
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		switch action {
+		case "assign":
+			if !isSwarmAdmin(session) && current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
+				return nil, errSwarmConflict
+			}
+			if !isSwarmAdmin(session) && current.Status != "Reported" && current.Status != "Verified" {
+				return nil, errSwarmConflict
+			}
+			return []firestore.Update{
+				{Path: "assignedCollectorID", Value: session.UserID},
+				{Path: "assignedCollectorEmail", Value: session.Username},
+				{Path: "status", Value: "Claimed"},
+				{Path: "lastUpdatedTimestamp", Value: time.Now()},
+			}, nil
+		case "unassign":
+			if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+				return nil, errSwarmForbidden
+			}
+			return []firestore.Update{
+				{Path: "assignedCollectorID", Value: ""},
+				{Path: "assignedCollectorEmail", Value: ""},
+				{Path: "status", Value: "Reported"},
+				{Path: "lastUpdatedTimestamp", Value: time.Now()},
+			}, nil
+		default:
+			return nil, errSwarmConflict
+		}
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		case errors.Is(err, errSwarmConflict):
+			http.Error(w, "Swarm is already assigned or cannot be claimed", http.StatusConflict)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -412,7 +479,7 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -424,15 +491,30 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: session.UserID})
-	updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: session.Username})
-	updates = append(updates, firestore.Update{Path: "status", Value: "Claimed"})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
-
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmConflict
+		}
+		if current.Status != "Reported" && current.Status != "Verified" && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmConflict
+		}
+		return []firestore.Update{
+			{Path: "assignedCollectorID", Value: session.UserID},
+			{Path: "assignedCollectorEmail", Value: session.Username},
+			{Path: "status", Value: "Claimed"},
+			{Path: "lastUpdatedTimestamp", Value: time.Now()},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmConflict):
+			http.Error(w, "Swarm is already claimed or unavailable", http.StatusConflict)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -447,7 +529,7 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -459,15 +541,27 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: ""})
-	updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: ""})
-	updates = append(updates, firestore.Update{Path: "status", Value: "Reported"})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
-
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmForbidden
+		}
+		return []firestore.Update{
+			{Path: "assignedCollectorID", Value: ""},
+			{Path: "assignedCollectorEmail", Value: ""},
+			{Path: "status", Value: "Reported"},
+			{Path: "lastUpdatedTimestamp", Value: time.Now()},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
