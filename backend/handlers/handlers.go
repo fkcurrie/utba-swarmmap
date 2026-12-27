@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
@@ -28,7 +29,7 @@ type Handlers struct {
 	GitHubService     GitHubService
 	AIService         AIService
 	GoogleOAuthConfig *oauth2.Config
-	AppleOAuthConfig  *oauth2.Config
+	SiteConfig        models.SiteConfig
 	Version           string
 	BuildDate         string
 	Templates         *template.Template
@@ -37,6 +38,45 @@ type Handlers struct {
 	BucketName        string
 	GithubToken       string
 	GithubRepo        string
+}
+
+func (h *Handlers) effectiveSiteConfig() models.SiteConfig {
+	cfg := models.DefaultSiteConfig()
+	if h.SiteConfig.AppName != "" {
+		cfg.AppName = h.SiteConfig.AppName
+	}
+	if h.SiteConfig.Tagline != "" {
+		cfg.Tagline = h.SiteConfig.Tagline
+	}
+	if h.SiteConfig.OriginLabel != "" {
+		cfg.OriginLabel = h.SiteConfig.OriginLabel
+	}
+	if h.SiteConfig.ContactEmail != "" {
+		cfg.ContactEmail = h.SiteConfig.ContactEmail
+	}
+	if h.SiteConfig.DSAREmail != "" {
+		cfg.DSAREmail = h.SiteConfig.DSAREmail
+	} else if h.SiteConfig.ContactEmail != "" {
+		cfg.DSAREmail = h.SiteConfig.ContactEmail
+	}
+	if h.SiteConfig.DefaultZoom > 0 {
+		cfg.DefaultLat = h.SiteConfig.DefaultLat
+		cfg.DefaultLng = h.SiteConfig.DefaultLng
+		cfg.DefaultZoom = h.SiteConfig.DefaultZoom
+	}
+	return cfg
+}
+
+func (h *Handlers) baseTemplateData(title string, session *models.Session) map[string]interface{} {
+	return map[string]interface{}{
+		"Title":             title,
+		"Site":              h.effectiveSiteConfig(),
+		"Version":           h.Version,
+		"BuildDate":         h.BuildDate,
+		"User":              session,
+		"FrontendAssetsURL": h.FrontendAssetsURL,
+		"MapboxToken":       h.MapboxToken,
+	}
 }
 
 func (h *Handlers) jsonError(w http.ResponseWriter, message string, code int) {
@@ -67,14 +107,7 @@ func (h *Handlers) IndexHandler(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("IndexHandler: no session found")
 	}
 
-	data := map[string]interface{}{
-		"Title":             "Home",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-	}
+	data := h.baseTemplateData("Home", session)
 
 	// Issue an HttpOnly reporter_session cookie for unauthenticated visitors so
 	// GetSwarms can scope reports to the caller's own browser session.

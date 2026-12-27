@@ -317,34 +317,7 @@ func (h *Handlers) GoogleLoginHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
-// AppleLoginHandler initiates the Apple OAuth2 login flow.
-func (h *Handlers) AppleLoginHandler(w http.ResponseWriter, r *http.Request) {
-	if h.AppleOAuthConfig == nil {
-		http.Error(w, "Apple Sign-in not configured", http.StatusNotImplemented)
-		return
-	}
-	state := uuid.New().String()
-
-	// Store state in a cookie
-	http.SetCookie(w, &http.Cookie{
-		Name:     "oauth_state",
-		Value:    state,
-		Path:     "/",
-		MaxAge:   300,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	url := h.AppleOAuthConfig.AuthCodeURL(state)
-	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
-}
-
-// AppleCallbackHandler handles the callback from Apple OAuth2.
-func (h *Handlers) AppleCallbackHandler(w http.ResponseWriter, _ *http.Request) {
-	// Simplified Apple Callback for now
-	http.Error(w, "Apple Callback not fully implemented", http.StatusNotImplemented)
-}
+// Apple Sign-in stubs were removed in favour of Google OAuth and email/password auth.
 
 // ForgotPasswordHandler handles password reset requests.
 func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,9 @@
     <footer class="footer py-4" role="contentinfo">
         <div class="container-xl text-center">
             <p class="text-muted small mb-0">
-                Made by 🐝 in Toronto Canada | <a href="mailto:swarmmap@sfle.ca">contact us</a>
+                {{if .Site}}{{.Site.OriginLabel}} | <a href="mailto:{{.Site.ContactEmail}}">Contact</a>{{else}}Community Beekeeper Network{{end}}
+                | <a href="/terms" class="text-decoration-none">Terms</a>
+                | <a href="/privacy" class="text-decoration-none">Privacy</a>
                 |
                 {{if .User}}
                     {{if eq .User.Role "site_admin"}}
