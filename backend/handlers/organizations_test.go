@@ -238,4 +238,19 @@ func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
 	if ic["slug"] != "berlin-bees" || ic["dataRegion"] != "eur" || ic["preferredCountry"] != "DE" || ic["disableGlobalAI"] != true {
 		t.Fatalf("unexpected intake_config response: %+v", ic)
 	}
+
+	// GET /api/residency/countries exposes sorted ISO registry.
+	mux.HandleFunc("GET /api/residency/countries", h.ListResidencyCountriesHandler)
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/residency/countries", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 for residency countries, got %d", rr.Code)
+	}
+	var specs []orgs.CountryRegionSpec
+	if err := json.NewDecoder(rr.Body).Decode(&specs); err != nil {
+		t.Fatal(err)
+	}
+	if len(specs) < 20 {
+		t.Fatalf("expected populated residency registry, got %d", len(specs))
+	}
 }

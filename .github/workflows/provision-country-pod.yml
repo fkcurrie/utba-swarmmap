@@ -1,0 +1,152 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Provision Country Pod
+
+on:
+  workflow_dispatch:
+    inputs:
+      country_code:
+        description: 'ISO 3166-1 alpha-2 country code (e.g. BR, ZA, AU, GB)'
+        required: true
+        type: string
+      gcp_region:
+        description: 'GCP region ID matching the country (e.g. southamerica-east1)'
+        required: true
+        type: string
+      domain_method:
+        description: 'TLS/domain layer (cloud-run-mapping or firebase-hosting)'
+        required: true
+        type: choice
+        options:
+          - firebase-hosting
+          - cloud-run-mapping
+      billing_account_id:
+        description: 'Billing account ID with available project quota'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'Preview commands without creating GCP resources'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  WIF_PROVIDER: projects/788888474344/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider
+  WIF_SERVICE_ACCOUNT: github-actions-deployer@swarmmap-core.iam.gserviceaccount.com
+  DNS_PROJECT: swarmmap-core
+  DNS_ZONE: beeswarmmap-org
+  ROOT_DOMAIN: beeswarmmap.org
+
+jobs:
+  provision:
+    name: Validate & Provision Country Pod
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Validate Inputs (Strict Allowlists)
+        env:
+          COUNTRY_CODE_RAW: ${{ inputs.country_code }}
+          GCP_REGION_RAW: ${{ inputs.gcp_region }}
+          DOMAIN_METHOD_RAW: ${{ inputs.domain_method }}
+          DRY_RUN_RAW: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          COUNTRY_CODE="${COUNTRY_CODE_RAW^^}"
+          if [[ ! "$COUNTRY_CODE" =~ ^[A-Z]{2}$ ]]; then
+            echo "::error::Invalid country_code: must be 2-letter ISO code"
+            exit 1
+          fi
+
+          case "$GCP_REGION_RAW" in
+            us-east1|northamerica-northeast2|northamerica-south1|southamerica-east1|southamerica-west1|\
+            europe-west1|europe-west2|europe-west3|europe-west4|europe-west6|europe-west8|europe-west9|\
+            europe-southwest1|europe-central2|europe-north1|europe-north2|\
+            africa-south1|me-west1|me-central1|me-central2|\
+            australia-southeast1|asia-southeast1|asia-southeast2|asia-northeast1|asia-northeast3|\
+            asia-east1|asia-east2|asia-south1)
+              ;;
+            *)
+              echo "::error::Unsupported gcp_region: $GCP_REGION_RAW"
+              exit 1
+              ;;
+          esac
+
+          case "$DOMAIN_METHOD_RAW" in
+            firebase-hosting|cloud-run-mapping) ;;
+            *)
+              echo "::error::Invalid domain_method: $DOMAIN_METHOD_RAW"
+              exit 1
+              ;;
+          esac
+
+          COUNTRY_LOWER="${COUNTRY_CODE,,}"
+          echo "COUNTRY_CODE=${COUNTRY_CODE}" >> "$GITHUB_ENV"
+          echo "COUNTRY_LOWER=${COUNTRY_LOWER}" >> "$GITHUB_ENV"
+          echo "PROJECT_ID=swarmmap-c-${COUNTRY_LOWER}" >> "$GITHUB_ENV"
+          echo "SUBDOMAIN=${COUNTRY_LOWER}.${ROOT_DOMAIN}" >> "$GITHUB_ENV"
+          echo "GCP_REGION=${GCP_REGION_RAW}" >> "$GITHUB_ENV"
+          echo "DOMAIN_METHOD=${DOMAIN_METHOD_RAW}" >> "$GITHUB_ENV"
+          echo "DRY_RUN=${DRY_RUN_RAW}" >> "$GITHUB_ENV"
+
+      - name: Google Auth (WIF)
+        if: ${{ !inputs.dry_run }}
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: ${{ !inputs.dry_run }}
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Plan / Provision Country Pod (Idempotent)
+        env:
+          BILLING_ACCOUNT_ID: ${{ inputs.billing_account_id }}
+        run: |
+          set -euo pipefail
+          echo "Target project: ${PROJECT_ID}"
+          echo "Target region:  ${GCP_REGION}"
+          echo "Target domain:  ${SUBDOMAIN} (${DOMAIN_METHOD})"
+          echo "Dry run:        ${DRY_RUN}"
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "[DRY RUN] Would create/verify project ${PROJECT_ID}, single-region Firestore (${GCP_REGION}),"
+            echo "[DRY RUN] GCS media bucket (${PROJECT_ID}-media), Artifact Registry (swarmmap-repo),"
+            echo "[DRY RUN] Cloud Run Always-Free sizing (min=0 max=1 256Mi cpu=1), and ${DOMAIN_METHOD} for ${SUBDOMAIN}."
+            echo "[DRY RUN] Prerequisite reminder: billing project quota bump + Turnstile/email verification before auto-dispatch."
+            exit 0
+          fi
+
+          if gcloud projects describe "$PROJECT_ID" --format="value(projectId)" --quiet >/dev/null 2>&1; then
+            echo "Project ${PROJECT_ID} already exists (hard-capped at 1 pod per country); verifying idempotently."
+          else
+            if [[ -z "$BILLING_ACCOUNT_ID" ]]; then
+              echo "::error::billing_account_id is required when creating a new country project"
+              exit 1
+            fi
+            gcloud projects create "$PROJECT_ID" --name="SwarmMap ${COUNTRY_CODE}" --quiet
+            gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT_ID" --quiet
+          fi
+
+          gcloud services enable run.googleapis.com firestore.googleapis.com storage.googleapis.com artifactregistry.googleapis.com --project="$PROJECT_ID" --quiet
+
+          if ! gcloud firestore databases describe --database='(default)' --project="$PROJECT_ID" --quiet >/dev/null 2>&1; then
+            gcloud firestore databases create --database='(default)' --location="$GCP_REGION" --type=firestore-native --project="$PROJECT_ID" --quiet
+          fi
+
+          if [[ "$DOMAIN_METHOD" == "firebase-hosting" ]]; then
+            gcloud services enable firebase.googleapis.com firebasehosting.googleapis.com --project="$PROJECT_ID" --quiet
+            echo "Firebase Hosting APIs enabled for ${PROJECT_ID}. Attach ${SUBDOMAIN} via Firebase Hosting v1beta1 API."
+          else
+            echo "Ready for Cloud Run domain mapping: ${SUBDOMAIN} in ${GCP_REGION}."
+          fi
