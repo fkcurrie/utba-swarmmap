@@ -214,6 +214,23 @@ func main() {
 		"apj": getEnv("REGION_HOST_APJ", ""),
 	}
 
+	var sessionSigner *handlers.SessionSigner
+	if curKey := os.Getenv("SESSION_SECRET"); curKey != "" {
+		var prevKey []byte
+		if pk := os.Getenv("SESSION_SECRET_PREVIOUS"); pk != "" {
+			prevKey = []byte(pk)
+		}
+		signer, err := handlers.NewSessionSigner([]byte(curKey), prevKey, 24*time.Hour)
+		if err != nil {
+			slog.Error("Invalid SESSION_SECRET configuration", "error", err)
+			os.Exit(1)
+		}
+		sessionSigner = signer
+		slog.Info("Stateless HMAC session cookies enabled", "dualKey", len(prevKey) > 0)
+	} else {
+		slog.Warn("SESSION_SECRET not set; falling back to Firestore-backed sessions")
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:               dataStore,
@@ -224,6 +241,7 @@ func main() {
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
 		AIService:           aiService,
 		GoogleOAuthConfig:   googleOAuthConfig,
+		SessionSigner:       sessionSigner,
 		PlatformAdminEmails: platformAdminEmails,
 		RegionHosts:         regionHosts,
 		SiteConfig:          siteCfg,

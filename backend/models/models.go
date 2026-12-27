@@ -43,6 +43,7 @@ type User struct {
 	VerificationToken   string    `json:"-" firestore:"verification_token"`
 	ResetToken          string    `json:"-" firestore:"reset_token"`
 	ResetTokenExpiresAt time.Time `json:"-" firestore:"reset_token_expires_at"`
+	TokenVersion        int       `json:"-" firestore:"token_version"`
 	CreatedAt           time.Time `json:"created_at" firestore:"created_at"`
 
 	// Experience fields for collector application
@@ -57,6 +58,7 @@ type Session struct {
 	Username     string    `json:"username"`
 	Role         string    `json:"role"`
 	AuthProvider string    `json:"authProvider,omitempty" firestore:"authProvider,omitempty"` // "google" or "password"
+	TokenVersion int       `json:"tokenVersion,omitempty" firestore:"tokenVersion,omitempty"`
 	ExpiresAt    time.Time `json:"expiresAt"`
 	CSRFToken    string    `json:"csrfToken"`
 }
