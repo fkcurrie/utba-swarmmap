@@ -15,8 +15,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X 'main.version=${BUILD_VERSION
 # STAGE 2: Create the final, minimal image
 FROM alpine:3.21.10
 
-# hadolint ignore=DL3018
-RUN apk add --no-cache tzdata && \
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && \
+    apk add --no-cache tzdata && \
     addgroup -S -g 10001 app && \
     adduser -S -D -u 10001 -G app app
 WORKDIR /app

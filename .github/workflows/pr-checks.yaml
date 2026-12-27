@@ -170,6 +170,24 @@ jobs:
           fi
           echo "No obvious hardcoded secrets detected"
 
+      - name: Multi-Language SAST (Opengrep Error/High)
+        run: |
+          curl -fsSL -o /tmp/opengrep \
+            https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  /tmp/opengrep" | sha256sum -c -
+          chmod +x /tmp/opengrep
+          /tmp/opengrep scan --config auto --severity ERROR \
+            --exclude node_modules --exclude playwright-report --error .
+
+      - name: Trivy Filesystem Scan (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
       - name: Actionlint
         uses: reviewdog/action-actionlint@d45c560fb3782db3d1dfa463ee1922f9ece3efa5 # v1
         with:
@@ -234,6 +252,30 @@ jobs:
 
       - name: Build and Start Services
         run: docker compose up -d --build
+
+      - name: Resolve Built Image Names
+        id: images
+        run: |
+          BACKEND_IMG=$(docker inspect --format='{{.Config.Image}}' "$(docker compose ps -q backend)")
+          FRONTEND_IMG=$(docker inspect --format='{{.Config.Image}}' "$(docker compose ps -q frontend)")
+          echo "backend=$BACKEND_IMG" >> "$GITHUB_OUTPUT"
+          echo "frontend=$FRONTEND_IMG" >> "$GITHUB_OUTPUT"
+
+      - name: Trivy Container Image Scan — Backend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.backend }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Trivy Container Image Scan — Frontend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.images.outputs.frontend }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
 
       - name: Wait for Services
         run: |

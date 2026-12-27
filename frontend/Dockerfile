@@ -12,7 +12,9 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server main.go
 # STAGE 2: Create the final image
 FROM alpine:3.21.10
 
-RUN addgroup -S -g 10001 app && \
+# hadolint ignore=DL3017
+RUN apk upgrade --no-cache && \
+    addgroup -S -g 10001 app && \
     adduser -S -D -u 10001 -G app app
 
 WORKDIR /app
