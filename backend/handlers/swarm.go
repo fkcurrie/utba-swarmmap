@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
 )
 
@@ -150,11 +152,17 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate reference ID
-	swarmID := r.FormValue("referenceID")
-	if swarmID == "" {
+	rawSwarmID := r.FormValue("referenceID")
+	if rawSwarmID == "" {
 		h.jsonError(w, "Reference ID is required", http.StatusBadRequest)
 		return
 	}
+	parsedID, err := uuid.Parse(rawSwarmID)
+	if err != nil {
+		h.jsonError(w, "Invalid reference ID", http.StatusBadRequest)
+		return
+	}
+	swarmID := parsedID.String()
 
 	// Validate required fields
 	description := r.FormValue("description")
@@ -226,6 +234,10 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Store.CreateSwarm(r.Context(), report); err != nil {
+		if errors.Is(err, store.ErrAlreadyExists) {
+			h.jsonError(w, "Swarm report already exists", http.StatusConflict)
+			return
+		}
 		slog.Error("Error creating swarm in store", "error", err)
 		h.jsonError(w, "Failed to save report", http.StatusInternalServerError)
 		return

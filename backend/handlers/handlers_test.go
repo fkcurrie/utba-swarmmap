@@ -19,6 +19,7 @@ import (
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -136,6 +137,11 @@ func (m *MockStore) DeleteSession(_ context.Context, sessionID string) error {
 func (m *MockStore) CreateSwarm(_ context.Context, swarm models.SwarmReport) error {
 	if m.ReturnError {
 		return http.ErrHandlerTimeout
+	}
+	for _, existing := range m.Swarms {
+		if existing.ID == swarm.ID {
+			return store.ErrAlreadyExists
+		}
 	}
 	m.Swarms = append(m.Swarms, swarm)
 	return nil
@@ -761,7 +767,7 @@ func TestConfirmSwarmHandler_ValidRequest(t *testing.T) {
 	// Create a multipart form request
 	body := new(bytes.Buffer)
 	writer := multipart.NewWriter(body)
-	if err := writer.WriteField("referenceID", "test-swarm-id"); err != nil {
+	if err := writer.WriteField("referenceID", "11111111-1111-4111-8111-111111111111"); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.WriteField("description", "A test swarm"); err != nil {
@@ -812,12 +818,12 @@ func TestConfirmSwarmHandler_URLEncoded(t *testing.T) {
 
 	// Create a URL encoded request (like the frontend does)
 	form := url.Values{}
-	form.Set("referenceID", "test-swarm-id")
+	form.Set("referenceID", "22222222-2222-4222-8222-222222222222")
 	form.Set("description", "A test swarm")
 	form.Set("latitude", "43.6532")
 	form.Set("longitude", "-79.3832")
 	form.Set("intersection", "Yonge & Bloor")
-	form.Add("mediaURLs", "https://storage.googleapis.com/test-bucket/test-swarm-id/test.jpg")
+	form.Add("mediaURLs", "https://storage.googleapis.com/test-bucket/22222222-2222-4222-8222-222222222222/test.jpg")
 
 	req, err := http.NewRequest("POST", "/confirm_swarm", strings.NewReader(form.Encode()))
 	if err != nil {
@@ -832,6 +838,64 @@ func TestConfirmSwarmHandler_URLEncoded(t *testing.T) {
 	if status := rr.Code; status != http.StatusOK {
 		t.Errorf("handler returned wrong status code: got %v want %v, body: %s",
 			status, http.StatusOK, rr.Body.String())
+	}
+}
+
+func TestConfirmSwarmHandler_InvalidReferenceID(t *testing.T) {
+	mockStore := &MockStore{}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+	}
+
+	form := url.Values{}
+	form.Set("referenceID", "not-a-valid-uuid")
+	form.Set("description", "A test swarm")
+	form.Set("latitude", "43.6532")
+	form.Set("longitude", "-79.3832")
+	form.Set("intersection", "Yonge & Bloor")
+
+	req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	rr := httptest.NewRecorder()
+	h.ConfirmSwarmHandler(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for invalid referenceID, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestConfirmSwarmHandler_DuplicateReferenceID(t *testing.T) {
+	existingID := "33333333-3333-4333-8333-333333333333"
+	mockStore := &MockStore{
+		Swarms: []models.SwarmReport{
+			{ID: existingID, Status: "Claimed", AssignedCollectorID: "collector-1"},
+		},
+	}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+	}
+
+	form := url.Values{}
+	form.Set("referenceID", existingID)
+	form.Set("description", "Overwrite attempt")
+	form.Set("latitude", "43.6532")
+	form.Set("longitude", "-79.3832")
+	form.Set("intersection", "Yonge & Bloor")
+
+	req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	rr := httptest.NewRecorder()
+	h.ConfirmSwarmHandler(rr, req)
+
+	if rr.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for duplicate referenceID, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if mockStore.Swarms[0].Status != "Claimed" || mockStore.Swarms[0].AssignedCollectorID != "collector-1" {
+		t.Errorf("existing swarm was unexpectedly modified: %+v", mockStore.Swarms[0])
 	}
 }
 
