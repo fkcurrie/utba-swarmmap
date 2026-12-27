@@ -420,11 +420,12 @@ func TestGetSwarmsHandler_ReporterSession(t *testing.T) {
 		SwarmService: service.NewSwarmService(mockStore),
 	}
 
-	// Request WITH sessionId
+	// Request WITH matching reporter_session cookie
 	req, err := http.NewRequest("GET", "/get_swarms?sessionId=reporter-123", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.AddCookie(&http.Cookie{Name: "reporter_session", Value: "reporter-123"})
 
 	rr := httptest.NewRecorder()
 	handler := http.HandlerFunc(h.GetSwarmsHandler)
@@ -447,6 +448,46 @@ func TestGetSwarmsHandler_ReporterSession(t *testing.T) {
 
 	if returnedSwarms[0].ID != "1" {
 		t.Errorf("reporter request returned wrong swarm: got %s want 1", returnedSwarms[0].ID)
+	}
+}
+
+func TestGetSwarmsHandler_BlocksUnauthorisedSessionEnumeration(t *testing.T) {
+	mockStore := &MockStore{
+		Swarms: []models.SwarmReport{
+			{ID: "1", Description: "Other Swarm", ReporterSessionID: "victim-session", ReportedTimestamp: time.Now()},
+			{ID: "2", Description: "Null Swarm", ReporterSessionID: "null", ReportedTimestamp: time.Now()},
+		},
+	}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+	}
+
+	for _, tc := range []struct {
+		name   string
+		query  string
+		cookie string
+	}{
+		{"no cookie", "/get_swarms?sessionId=victim-session", ""},
+		{"mismatched cookie", "/get_swarms?sessionId=victim-session", "attacker-session"},
+		{"literal null cookie", "/get_swarms?sessionId=null", "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.query, nil)
+			if tc.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: "reporter_session", Value: tc.cookie})
+			}
+			rr := httptest.NewRecorder()
+			h.GetSwarmsHandler(rr, req)
+
+			var got []models.SwarmReport
+			if err := json.NewDecoder(rr.Body).Decode(&got); err != nil {
+				t.Fatalf("decode failed: %v", err)
+			}
+			if len(got) != 0 {
+				t.Errorf("%s: expected 0 swarms, got %d", tc.name, len(got))
+			}
+		})
 	}
 }
 

@@ -4,6 +4,7 @@ package handlers
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"html/template"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
+	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 )
 
@@ -74,6 +76,20 @@ func (h *Handlers) IndexHandler(w http.ResponseWriter, r *http.Request) {
 		"MapboxToken":       h.MapboxToken,
 	}
 
+	// Issue an HttpOnly reporter_session cookie for unauthenticated visitors so
+	// GetSwarms can scope reports to the caller's own browser session.
+	if _, err := r.Cookie("reporter_session"); err != nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "reporter_session",
+			Value:    uuid.New().String(),
+			Path:     "/",
+			MaxAge:   86400 * 30,
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteLaxMode,
+		})
+	}
+
 	err := h.Templates.ExecuteTemplate(w, "index.html", data)
 	if err != nil {
 		slog.Error("Error executing template", "error", err, "path", path, "hasSession", session != nil) // #nosec G706
@@ -88,10 +104,20 @@ func (h *Handlers) GetSwarmsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	sessionID := r.URL.Query().Get("sessionId")
+	querySessionID := strings.TrimSpace(r.URL.Query().Get("sessionId"))
 	session := h.getSession(r)
 
-	currentReports, err := h.SwarmService.GetSwarms(ctx, sessionID, session)
+	effectiveSessionID := ""
+	if session != nil {
+		effectiveSessionID = querySessionID
+	} else if cookie, err := r.Cookie("reporter_session"); err == nil && cookie.Value != "" && cookie.Value != "null" {
+		// Never trust an arbitrary query sessionId for unauthenticated callers.
+		if querySessionID == "" || subtle.ConstantTimeCompare([]byte(querySessionID), []byte(cookie.Value)) == 1 {
+			effectiveSessionID = cookie.Value
+		}
+	}
+
+	currentReports, err := h.SwarmService.GetSwarms(ctx, effectiveSessionID, session)
 	if err != nil {
 		slog.Error("Error fetching reports from service", "error", err) // #nosec G706
 		h.jsonError(w, "Error fetching reports", http.StatusInternalServerError)
