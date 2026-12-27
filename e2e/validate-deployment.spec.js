@@ -31,13 +31,23 @@ test('deployment validation - basic elements and assets', async ({
   }
 
   // Track failed requests
+  let reportSubmitConfirmed = false;
   page.on('requestfailed', (request) => {
     const url = request.url();
     const errorText = request.failure().errorText;
 
-    // Ignore background tracking requests that might be aborted when the test finishes
-    if (url.includes('/api/track_visit')) {
-      console.log(`Ignoring failed tracking request: ${url} (${errorText})`);
+    // Ignore background tracking requests aborted when navigating away (5xx is caught by response listener)
+    if (url.includes('/api/track_visit') && errorText === 'net::ERR_ABORTED') {
+      console.log(`Ignoring aborted tracking request: ${url}`);
+      return;
+    }
+
+    // window.location.reload() immediately follows confirm_swarm 200 and can abort Playwright's mocked stream teardown
+    if (
+      reportSubmitConfirmed &&
+      url.includes('/confirm_swarm') &&
+      errorText === 'net::ERR_ABORTED'
+    ) {
       return;
     }
 
@@ -378,6 +388,7 @@ test('deployment validation - basic elements and assets', async ({
   });
   await page.route('**/confirm_swarm', async (route) => {
     confirmCalled = true;
+    reportSubmitConfirmed = true;
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
