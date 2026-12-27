@@ -133,19 +133,25 @@ test('deployment validation - basic elements and assets', async ({
     console.error('Report button visibility failure details:', {
       text: await reportBtn.innerText().catch(() => 'could not get innerText'),
       html: await reportBtn.innerHTML().catch(() => 'could not get innerHTML'),
-      classes: await reportBtn.getAttribute('class').catch(() => 'could not get class'),
+      classes: await reportBtn
+        .getAttribute('class')
+        .catch(() => 'could not get class'),
     });
     throw error;
   }
   await expect(reportBtn).toHaveClass(/btn-primary/);
   // Using an even more flexible regex to handle potential rendering differences,
-  // whitespace, or flaky text updates during geolocation. 
+  // whitespace, or flaky text updates during geolocation.
   // We also log the actual text if it fails to help debugging.
-  const actualReportBtnText = await reportBtn.innerText().catch(() => 'unknown');
+  const actualReportBtnText = await reportBtn
+    .innerText()
+    .catch(() => 'unknown');
   try {
     await expect(reportBtn).toHaveText(/Report (a Swarm )?at Your Location/i);
   } catch (error) {
-    console.error(`Report button text mismatch. Expected regex: /Report (a Swarm )?at Your Location/i, Actual text: "${actualReportBtnText}"`);
+    console.error(
+      `Report button text mismatch. Expected regex: /Report (a Swarm )?at Your Location/i, Actual text: "${actualReportBtnText}"`,
+    );
     throw error;
   }
   await expect(reportBtn).toHaveAttribute(
@@ -272,7 +278,7 @@ test('deployment validation - basic elements and assets', async ({
   // 4. Verify map is initialized or a fallback alert is present
   console.log('Verifying map state...');
   const mapViewElement = page.locator(
-    '#map .maplibregl-map, #map .mapboxgl-map, #map .alert',
+    '#map.maplibregl-map, #map .maplibregl-canvas, #map.mapboxgl-map, #map .alert',
   );
   await expect(mapViewElement.first()).toBeVisible({ timeout: 30000 });
 
