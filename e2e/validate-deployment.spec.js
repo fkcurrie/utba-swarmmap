@@ -34,10 +34,13 @@ test('deployment validation - basic elements and assets', async ({
       return;
     }
 
-    // Ignore optional Mapbox/external assets that might fail in CI
+    // Ignore optional map/external assets that might fail in CI
     if (
       url.includes('mapbox.com') ||
       url.includes('events.mapbox.com') ||
+      url.includes('openfreemap.org') ||
+      url.includes('unpkg.com') ||
+      url.includes('geoapify.com') ||
       url.includes('nominatim.openstreetmap.org') ||
       url.includes('fonts.googleapis.com') ||
       url.includes('fonts.gstatic.com') ||
@@ -61,6 +64,9 @@ test('deployment validation - basic elements and assets', async ({
       if (
         url.includes('mapbox.com') ||
         url.includes('events.mapbox.com') ||
+        url.includes('openfreemap.org') ||
+        url.includes('unpkg.com') ||
+        url.includes('geoapify.com') ||
         url.includes('nominatim.openstreetmap.org') ||
         url.includes('fonts.googleapis.com') ||
         url.includes('fonts.gstatic.com') ||
@@ -80,6 +86,7 @@ test('deployment validation - basic elements and assets', async ({
       // or handled gracefully by the UI with fallbacks/alerts.
       if (text.includes('Mapbox token is missing')) return;
       if (text.includes('Mapbox library failed to load')) return;
+      if (text.includes('MapLibre GL JS is not loaded')) return;
       if (text.includes('Map initialization error')) return;
       if (
         text.includes('track_visit') ||
@@ -115,7 +122,7 @@ test('deployment validation - basic elements and assets', async ({
   });
 
   // 1. Verify basic page title/content
-  await expect(page).toHaveTitle(/UTBA Swarm Map/i);
+  await expect(page).toHaveTitle(/SwarmMap|UTBA Swarm Map/i);
 
   // 2. Verify key UI elements are present
   console.log('Verifying key UI elements...');
@@ -126,19 +133,25 @@ test('deployment validation - basic elements and assets', async ({
     console.error('Report button visibility failure details:', {
       text: await reportBtn.innerText().catch(() => 'could not get innerText'),
       html: await reportBtn.innerHTML().catch(() => 'could not get innerHTML'),
-      classes: await reportBtn.getAttribute('class').catch(() => 'could not get class'),
+      classes: await reportBtn
+        .getAttribute('class')
+        .catch(() => 'could not get class'),
     });
     throw error;
   }
   await expect(reportBtn).toHaveClass(/btn-primary/);
   // Using an even more flexible regex to handle potential rendering differences,
-  // whitespace, or flaky text updates during geolocation. 
+  // whitespace, or flaky text updates during geolocation.
   // We also log the actual text if it fails to help debugging.
-  const actualReportBtnText = await reportBtn.innerText().catch(() => 'unknown');
+  const actualReportBtnText = await reportBtn
+    .innerText()
+    .catch(() => 'unknown');
   try {
     await expect(reportBtn).toHaveText(/Report (a Swarm )?at Your Location/i);
   } catch (error) {
-    console.error(`Report button text mismatch. Expected regex: /Report (a Swarm )?at Your Location/i, Actual text: "${actualReportBtnText}"`);
+    console.error(
+      `Report button text mismatch. Expected regex: /Report (a Swarm )?at Your Location/i, Actual text: "${actualReportBtnText}"`,
+    );
     throw error;
   }
   await expect(reportBtn).toHaveAttribute(
@@ -225,13 +238,13 @@ test('deployment validation - basic elements and assets', async ({
 
   const footer = page.locator('footer');
   await expect(footer).toBeVisible();
-  await expect(footer).toContainText(/Made by .* in Toronto Canada/i);
-  await expect(footer).toContainText(/contact us/i);
+  await expect(footer).toContainText(/Contact|contact us/i);
+  await expect(footer).toContainText(/Terms/i);
+  await expect(footer).toContainText(/Privacy/i);
 
-  // Verify footer link specifically
-  const footerLink = footer.getByRole('link', { name: 'contact us' });
-  await expect(footerLink).toHaveAttribute('href', 'mailto:swarmmap@sfle.ca');
-  await expect(footerLink).toHaveText('contact us');
+  // Verify footer contact link
+  const footerLink = footer.getByRole('link', { name: /Contact|contact us/i });
+  await expect(footerLink).toHaveAttribute('href', /^mailto:/);
   await expect(footerLink).toBeVisible();
 
   // Verify Give Feedback button is present
@@ -262,11 +275,12 @@ test('deployment validation - basic elements and assets', async ({
   await modal.locator('.btn-close').click();
   await expect(modal).not.toBeVisible({ timeout: 15000 });
 
-  // 4. Verify Mapbox map is initialized or a fallback alert is present
-  console.log('Verifying Mapbox state...');
-  // Accept any alert within the map container as a valid fallback state
-  const mapboxElement = page.locator('#map .mapboxgl-map, #map .alert');
-  await expect(mapboxElement.first()).toBeVisible({ timeout: 30000 });
+  // 4. Verify map is initialized or a fallback alert is present
+  console.log('Verifying map state...');
+  const mapViewElement = page.locator(
+    '#map.maplibregl-map, #map .maplibregl-canvas, #map.mapboxgl-map, #map .alert',
+  );
+  await expect(mapViewElement.first()).toBeVisible({ timeout: 30000 });
 
   // 5. Verify no critical assets failed to load
   if (failedRequests.length > 0) {
@@ -288,9 +302,11 @@ test('deployment validation - basic elements and assets', async ({
   ).toHaveLength(0);
 
   // 7. Verify map is rendered (if initialized)
-  if ((await page.locator('.mapboxgl-map').count()) > 0) {
+  if ((await page.locator('.maplibregl-map, .mapboxgl-map').count()) > 0) {
     // Wait for at least the map canvas to be visible. Increased timeout for CI robustness.
-    await expect(page.locator('.mapboxgl-canvas').first()).toBeVisible({
+    await expect(
+      page.locator('.maplibregl-canvas, .mapboxgl-canvas').first(),
+    ).toBeVisible({
       timeout: 30000,
     });
   }

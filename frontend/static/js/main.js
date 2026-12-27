@@ -21,276 +21,362 @@ document.addEventListener('DOMContentLoaded', function () {
   const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
   if (mapElement) {
-    if (window.MAPBOX_TOKEN && window.MAPBOX_TOKEN !== '') {
-      if (typeof mapboxgl === 'undefined') {
-        console.warn(
-          'Mapbox GL JS is not loaded. Check script include in footer.html.',
-        );
-        mapElement.innerHTML =
-          '<div class="alert alert-danger m-3">Mapbox library failed to load.</div>';
-        return;
-      }
-
-      mapboxgl.accessToken = window.MAPBOX_TOKEN;
-
-      try {
-        map = new mapboxgl.Map({
-          container: 'map',
-          style: 'mapbox://styles/mapbox/streets-v12',
-          center: [-79.3832, 43.6532],
-          zoom: 11,
-        });
-      } catch (e) {
-        console.warn('Failed to initialize Mapbox map:', e);
-        mapElement.innerHTML = `<div class="alert alert-danger m-3">Map initialization error: ${e.message}</div>`;
-        return;
-      }
-
-      map.addControl(new mapboxgl.NavigationControl());
-
-      map.on('load', () => {
-        // Initialize sources and layers
-        map.addSource('swarms', {
-          type: 'geojson',
-          data: { type: 'FeatureCollection', features: [] },
-          cluster: true,
-          clusterMaxZoom: 14,
-          clusterRadius: 50,
-        });
-
-        // Cluster layers
-        map.addLayer({
-          id: 'clusters',
-          type: 'circle',
-          source: 'swarms',
-          filter: ['has', 'point_count'],
-          paint: {
-            'circle-color': [
-              'step',
-              ['get', 'point_count'],
-              '#51bbd6',
-              10,
-              '#f1f075',
-              30,
-              '#f28cb1',
-            ],
-            'circle-radius': [
-              'step',
-              ['get', 'point_count'],
-              20,
-              10,
-              30,
-              30,
-              40,
-            ],
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#fff',
-          },
-        });
-
-        map.addLayer({
-          id: 'cluster-count',
-          type: 'symbol',
-          source: 'swarms',
-          filter: ['has', 'point_count'],
-          layout: {
-            'text-field': '{point_count_abbreviated}',
-            'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
-            'text-size': 12,
-          },
-        });
-
-        // Unclustered points
-        map.addLayer({
-          id: 'unclustered-point',
-          type: 'circle',
-          source: 'swarms',
-          filter: ['!', ['has', 'point_count']],
-          paint: {
-            'circle-color': [
-              'match',
-              ['get', 'displayStatus'],
-              'Verified',
-              '#fbc531',
-              'Claimed',
-              '#ff8c00',
-              'Captured',
-              '#4cd137',
-              'Archived',
-              '#487eb0',
-              '#e84118', // Default Red-Orange for Reported
-            ],
-            'circle-radius': 10,
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#fff',
-          },
-        });
-
-        // Click on cluster to zoom in
-        map.on('click', 'clusters', (e) => {
-          const features = map.queryRenderedFeatures(e.point, {
-            layers: ['clusters'],
-          });
-          const clusterId = features[0].properties.cluster_id;
-          map
-            .getSource('swarms')
-            .getClusterExpansionZoom(clusterId, (err, zoom) => {
-              if (err) return;
-              map.easeTo({
-                center: features[0].geometry.coordinates,
-                zoom: zoom,
-              });
-            });
-        });
-
-        // Click on unclustered point to show popup
-        map.on('click', 'unclustered-point', (e) => {
-          const coordinates = e.features[0].geometry.coordinates.slice();
-          const swarm = e.features[0].properties;
-
-          // Ensure that if the map is zoomed out such that multiple
-          // copies of the feature are visible, the popup appears
-          // over the copy being pointed to.
-          while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
-            coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
-          }
-
-          // Helper to parse potential stringified JSON from Mapbox properties
-          const parseProp = (prop) => {
-            if (typeof prop === 'string') {
-              try {
-                return JSON.parse(prop);
-              } catch {
-                return [];
-              }
-            }
-            return prop || [];
-          };
-
-          const allMedia = [
-            ...parseProp(swarm.reportedMediaURLs),
-            ...parseProp(swarm.capturedMediaURLs),
-            ...parseProp(swarm.mediaURLs),
-          ];
-
-          let popupContent = `
-              <div class="swarm-popup">
-                <h6 class="mb-1"><strong>${swarm.displayStatus}</strong></h6>
-                <p class="mb-1 text-muted small"><i class="fa-solid fa-location-dot me-1"></i> ${swarm.nearestIntersection}</p>
-                <p class="mb-2 small"><i class="fa-regular fa-clock me-1"></i> ${new Date(swarm.reportedTimestamp).toLocaleString()}</p>
-                <div class="p-2 bg-light rounded small mb-2">${swarm.description}</div>
-            `;
-
-          if (allMedia.length > 0) {
-            popupContent += `
-                <div class="d-grid">
-                    <button class="btn btn-sm btn-primary view-media-btn" data-media-urls='${JSON.stringify(allMedia)}'>
-                        <i class="fa-solid fa-images me-1"></i> View ${allMedia.length} Photo/Video
-                    </button>
-                </div>
-            `;
-          }
-
-          if (
-            swarm.reporterName ||
-            swarm.reporterPhone ||
-            swarm.reporterEmail
-          ) {
-            popupContent +=
-              '<hr class="my-2"><small><strong>Reporter Contact:</strong><br>';
-            if (swarm.reporterName)
-              popupContent += `Name: ${swarm.reporterName}<br>`;
-            if (swarm.reporterPhone)
-              popupContent += `Phone: ${swarm.reporterPhone}<br>`;
-            if (swarm.reporterEmail)
-              popupContent += `Email: ${swarm.reporterEmail}<br>`;
-            popupContent += '</small>';
-          }
-          if (
-            window.USER_ROLE &&
-            ['collector', 'collector_admin', 'site_admin'].includes(
-              window.USER_ROLE,
-            ) &&
-            ['Reported', 'Verified'].includes(swarm.status) &&
-            !swarm.assignedCollectorID
-          ) {
-            popupContent += `
-                <div class="d-grid mt-2 pt-2 border-top">
-                    <form action="/claim_swarm" method="POST">
-                        <input type="hidden" name="swarmID" value="${swarm.id}">
-                        <input type="hidden" name="csrf_token" value="${window.CSRF_TOKEN}">
-                        <button type="submit" class="btn btn-sm btn-success w-100">
-                            <i class="fa-solid fa-hand-holding-heart me-1"></i> Claim Swarm
-                        </button>
-                    </form>
-                </div>
-            `;
-          }
-          popupContent += '</div>';
-
-          new mapboxgl.Popup()
-            .setLngLat(coordinates)
-            .setHTML(popupContent)
-            .addTo(map);
-        });
-
-        map.on('mouseenter', 'clusters', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'clusters', () => {
-          map.getCanvas().style.cursor = '';
-        });
-        map.on('mouseenter', 'unclustered-point', () => {
-          map.getCanvas().style.cursor = 'pointer';
-        });
-        map.on('mouseleave', 'unclustered-point', () => {
-          map.getCanvas().style.cursor = '';
-        });
-
-        fetchSwarms();
-      });
-
-      // Map click for reporting
-      map.on('click', async (e) => {
-        // Don't trigger if clicking on a cluster or point
-        const features = map.queryRenderedFeatures(e.point, {
-          layers: ['clusters', 'unclustered-point'],
-        });
-        if (features.length > 0) return;
-
-        const { lng, lat } = e.lngLat;
-        const latInput = document.getElementById('latitude');
-        const lngInput = document.getElementById('longitude');
-        if (latInput) latInput.value = lat;
-        if (lngInput) lngInput.value = lng;
-
-        const intersectionInput = document.getElementById('intersection');
-        if (intersectionInput) {
-          const originalPlaceholder = intersectionInput.placeholder;
-          intersectionInput.value = '';
-          intersectionInput.placeholder = 'Fetching nearest intersection...';
-
-          const intersection = await getNearestIntersection(lat, lng);
-          intersectionInput.value = intersection;
-          intersectionInput.placeholder = originalPlaceholder;
-        }
-
-        const reportModalEl = document.getElementById('reportSwarmModal');
-        if (reportModalEl && typeof bootstrap !== 'undefined') {
-          try {
-            const reportModal =
-              bootstrap.Modal.getOrCreateInstance(reportModalEl);
-            reportModal.show();
-          } catch (e) {
-            console.warn('Failed to show report modal on map click:', e);
-          }
-        }
-      });
-    } else {
-      console.warn('Mapbox token is missing. Map will not be initialized.');
+    const mapLib =
+      typeof maplibregl !== 'undefined'
+        ? maplibregl
+        : typeof mapboxgl !== 'undefined'
+          ? mapboxgl
+          : null;
+    if (!mapLib) {
+      console.warn(
+        'MapLibre GL JS is not loaded. Check script include in footer.html.',
+      );
       mapElement.innerHTML =
-        '<div class="alert alert-warning m-3">Mapbox token is missing. Please configure MAPBOX_ACCESS_TOKEN.</div>';
+        '<div class="alert alert-danger m-3">Map library failed to load.</div>';
+      return;
     }
+
+    const styleURL =
+      window.MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
+
+    try {
+      map = new mapLib.Map({
+        container: 'map',
+        style: styleURL,
+        center: [-79.3832, 43.6532],
+        zoom: 11,
+      });
+    } catch (e) {
+      console.warn('Failed to initialize map:', e);
+      mapElement.innerHTML = '';
+      const errDiv = document.createElement('div');
+      errDiv.className = 'alert alert-danger m-3';
+      errDiv.textContent = `Map initialization error: ${e && e.message ? e.message : String(e)}`;
+      mapElement.appendChild(errDiv);
+      return;
+    }
+
+    map.addControl(new mapLib.NavigationControl());
+
+    map.on('load', () => {
+      // Initialize sources and layers
+      map.addSource('swarms', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+        cluster: true,
+        clusterMaxZoom: 14,
+        clusterRadius: 50,
+      });
+
+      // Cluster layers
+      map.addLayer({
+        id: 'clusters',
+        type: 'circle',
+        source: 'swarms',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': [
+            'step',
+            ['get', 'point_count'],
+            '#51bbd6',
+            10,
+            '#f1f075',
+            30,
+            '#f28cb1',
+          ],
+          'circle-radius': ['step', ['get', 'point_count'], 20, 10, 30, 30, 40],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#fff',
+        },
+      });
+
+      map.addLayer({
+        id: 'cluster-count',
+        type: 'symbol',
+        source: 'swarms',
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': '{point_count_abbreviated}',
+          'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
+          'text-size': 12,
+        },
+      });
+
+      // Unclustered points
+      map.addLayer({
+        id: 'unclustered-point',
+        type: 'circle',
+        source: 'swarms',
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': [
+            'match',
+            ['get', 'displayStatus'],
+            'Verified',
+            '#fbc531',
+            'Claimed',
+            '#ff8c00',
+            'Captured',
+            '#4cd137',
+            'Archived',
+            '#487eb0',
+            '#e84118', // Default Red-Orange for Reported
+          ],
+          'circle-radius': 10,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#fff',
+        },
+      });
+
+      // Click on cluster to zoom in
+      map.on('click', 'clusters', (e) => {
+        const features = map.queryRenderedFeatures(e.point, {
+          layers: ['clusters'],
+        });
+        const clusterId = features[0].properties.cluster_id;
+        map
+          .getSource('swarms')
+          .getClusterExpansionZoom(clusterId, (err, zoom) => {
+            if (err) return;
+            map.easeTo({
+              center: features[0].geometry.coordinates,
+              zoom: zoom,
+            });
+          });
+      });
+
+      // Click on unclustered point to show popup
+      map.on('click', 'unclustered-point', (e) => {
+        const coordinates = e.features[0].geometry.coordinates.slice();
+        const swarm = e.features[0].properties;
+
+        // Ensure that if the map is zoomed out such that multiple
+        // copies of the feature are visible, the popup appears
+        // over the copy being pointed to.
+        while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
+          coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
+        }
+
+        // Helper to parse potential stringified JSON from Mapbox properties
+        const parseProp = (prop) => {
+          if (typeof prop === 'string') {
+            try {
+              const parsed = JSON.parse(prop);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch {
+              return [];
+            }
+          }
+          return Array.isArray(prop) ? prop : [];
+        };
+
+        const isLocalPage =
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1';
+        const isSafeMediaURL = (raw) => {
+          if (typeof raw !== 'string') return false;
+          try {
+            const parsed = new URL(raw);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+              return true;
+            }
+            return (
+              isLocalPage &&
+              parsed.protocol === 'http:' &&
+              (parsed.hostname === 'localhost' ||
+                parsed.hostname === '127.0.0.1')
+            );
+          } catch {
+            return false;
+          }
+        };
+
+        const allMedia = [
+          ...parseProp(swarm.reportedMediaURLs),
+          ...parseProp(swarm.capturedMediaURLs),
+          ...parseProp(swarm.mediaURLs),
+        ].filter(isSafeMediaURL);
+
+        const popupContent = document.createElement('div');
+        popupContent.className = 'swarm-popup';
+
+        const statusHeading = document.createElement('h6');
+        statusHeading.className = 'mb-1';
+        const statusStrong = document.createElement('strong');
+        statusStrong.textContent = swarm.displayStatus || '';
+        statusHeading.appendChild(statusStrong);
+        popupContent.appendChild(statusHeading);
+
+        const locP = document.createElement('p');
+        locP.className = 'mb-1 text-muted small';
+        const locIcon = document.createElement('i');
+        locIcon.className = 'fa-solid fa-location-dot me-1';
+        locP.appendChild(locIcon);
+        locP.appendChild(
+          document.createTextNode(` ${swarm.nearestIntersection || ''}`),
+        );
+        popupContent.appendChild(locP);
+
+        const timeP = document.createElement('p');
+        timeP.className = 'mb-2 small';
+        const timeIcon = document.createElement('i');
+        timeIcon.className = 'fa-regular fa-clock me-1';
+        timeP.appendChild(timeIcon);
+        timeP.appendChild(
+          document.createTextNode(
+            ` ${new Date(swarm.reportedTimestamp).toLocaleString()}`,
+          ),
+        );
+        popupContent.appendChild(timeP);
+
+        const descDiv = document.createElement('div');
+        descDiv.className = 'p-2 bg-light rounded small mb-2';
+        descDiv.textContent = swarm.description || '';
+        popupContent.appendChild(descDiv);
+
+        if (allMedia.length > 0) {
+          const mediaWrap = document.createElement('div');
+          mediaWrap.className = 'd-grid';
+          const mediaBtn = document.createElement('button');
+          mediaBtn.type = 'button';
+          mediaBtn.className = 'btn btn-sm btn-primary view-media-btn';
+          mediaBtn.dataset.mediaUrls = JSON.stringify(allMedia);
+          const mediaIcon = document.createElement('i');
+          mediaIcon.className = 'fa-solid fa-images me-1';
+          mediaBtn.appendChild(mediaIcon);
+          mediaBtn.appendChild(
+            document.createTextNode(` View ${allMedia.length} Photo/Video`),
+          );
+          mediaWrap.appendChild(mediaBtn);
+          popupContent.appendChild(mediaWrap);
+        }
+
+        if (swarm.reporterName || swarm.reporterPhone || swarm.reporterEmail) {
+          const hr = document.createElement('hr');
+          hr.className = 'my-2';
+          popupContent.appendChild(hr);
+          const contactSmall = document.createElement('small');
+          const contactTitle = document.createElement('strong');
+          contactTitle.textContent = 'Reporter Contact:';
+          contactSmall.appendChild(contactTitle);
+          contactSmall.appendChild(document.createElement('br'));
+          if (swarm.reporterName) {
+            contactSmall.appendChild(
+              document.createTextNode(`Name: ${swarm.reporterName}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          if (swarm.reporterPhone) {
+            contactSmall.appendChild(
+              document.createTextNode(`Phone: ${swarm.reporterPhone}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          if (swarm.reporterEmail) {
+            contactSmall.appendChild(
+              document.createTextNode(`Email: ${swarm.reporterEmail}`),
+            );
+            contactSmall.appendChild(document.createElement('br'));
+          }
+          popupContent.appendChild(contactSmall);
+        }
+        if (
+          window.USER_ROLE &&
+          ['collector', 'collector_admin', 'site_admin'].includes(
+            window.USER_ROLE,
+          ) &&
+          ['Reported', 'Verified'].includes(swarm.status) &&
+          !swarm.assignedCollectorID
+        ) {
+          const claimWrap = document.createElement('div');
+          claimWrap.className = 'd-grid mt-2 pt-2 border-top';
+          const claimForm = document.createElement('form');
+          claimForm.action = '/claim_swarm';
+          claimForm.method = 'POST';
+
+          const swarmInput = document.createElement('input');
+          swarmInput.type = 'hidden';
+          swarmInput.name = 'swarmID';
+          swarmInput.value = swarm.id || '';
+          claimForm.appendChild(swarmInput);
+
+          const csrfInput = document.createElement('input');
+          csrfInput.type = 'hidden';
+          csrfInput.name = 'csrf_token';
+          csrfInput.value = window.CSRF_TOKEN || '';
+          claimForm.appendChild(csrfInput);
+
+          const claimBtn = document.createElement('button');
+          claimBtn.type = 'submit';
+          claimBtn.className = 'btn btn-sm btn-success w-100';
+          const claimIcon = document.createElement('i');
+          claimIcon.className = 'fa-solid fa-hand-holding-heart me-1';
+          claimBtn.appendChild(claimIcon);
+          claimBtn.appendChild(document.createTextNode(' Claim Swarm'));
+          claimForm.appendChild(claimBtn);
+
+          claimWrap.appendChild(claimForm);
+          popupContent.appendChild(claimWrap);
+        }
+
+        new mapLib.Popup()
+          .setLngLat(coordinates)
+          .setDOMContent(popupContent)
+          .addTo(map);
+      });
+
+      map.on('mouseenter', 'clusters', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'clusters', () => {
+        map.getCanvas().style.cursor = '';
+      });
+      map.on('mouseenter', 'unclustered-point', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'unclustered-point', () => {
+        map.getCanvas().style.cursor = '';
+      });
+
+      fetchSwarms();
+    });
+
+    // Map click for reporting
+    map.on('click', async (e) => {
+      // Don't trigger if clicking on a cluster or point
+      const features = map.queryRenderedFeatures(e.point, {
+        layers: ['clusters', 'unclustered-point'],
+      });
+      if (features.length > 0) return;
+
+      const { lng, lat } = e.lngLat;
+      const latInput = document.getElementById('latitude');
+      const lngInput = document.getElementById('longitude');
+      if (latInput) latInput.value = lat;
+      if (lngInput) lngInput.value = lng;
+
+      const intersectionInput = document.getElementById('intersection');
+      if (intersectionInput) {
+        const originalPlaceholder = intersectionInput.placeholder;
+        intersectionInput.value = '';
+        intersectionInput.placeholder = 'Fetching nearest intersection...';
+
+        const intersection = await getNearestIntersection(lat, lng);
+        intersectionInput.value = intersection;
+        intersectionInput.placeholder = originalPlaceholder;
+      }
+
+      const reportModalEl = document.getElementById('reportSwarmModal');
+      if (reportModalEl && typeof bootstrap !== 'undefined') {
+        try {
+          const reportModal =
+            bootstrap.Modal.getOrCreateInstance(reportModalEl);
+          reportModal.show();
+        } catch (e) {
+          console.warn('Failed to show report modal on map click:', e);
+        }
+      }
+    });
   }
 
   // Render swarms on map and list
@@ -339,13 +425,24 @@ document.addEventListener('DOMContentLoaded', function () {
         const swarmDiv = document.createElement('div');
         swarmDiv.className = 'border-bottom mb-1 pb-1 hover-bg-light';
         swarmDiv.style.cursor = 'pointer';
-        swarmDiv.innerHTML = `
-                <div class="d-flex justify-content-between">
-                    <strong>${swarm.displayStatus}</strong>
-                    <small class="text-muted">${new Date(swarm.reportedTimestamp).toLocaleTimeString()}</small>
-                </div>
-                <div class="text-truncate small">${swarm.nearestIntersection}</div>
-            `;
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'd-flex justify-content-between';
+        const statusStrong = document.createElement('strong');
+        statusStrong.textContent = swarm.displayStatus || '';
+        const timeSmall = document.createElement('small');
+        timeSmall.className = 'text-muted';
+        timeSmall.textContent = new Date(
+          swarm.reportedTimestamp,
+        ).toLocaleTimeString();
+        headerDiv.appendChild(statusStrong);
+        headerDiv.appendChild(timeSmall);
+
+        const locDiv = document.createElement('div');
+        locDiv.className = 'text-truncate small';
+        locDiv.textContent = swarm.nearestIntersection || '';
+
+        swarmDiv.appendChild(headerDiv);
+        swarmDiv.appendChild(locDiv);
         swarmDiv.onclick = () => {
           if (map) {
             map.flyTo({
@@ -389,9 +486,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       const visitorId = localStorage.getItem('utba_visitor_id');
+      const hasValidVisitorId = visitorId && visitorId !== 'null';
       const url =
-        visitorId && !debugSwarms
-          ? `/get_swarms?sessionId=${visitorId}`
+        hasValidVisitorId && !debugSwarms
+          ? `/get_swarms?sessionId=${encodeURIComponent(visitorId)}`
           : '/get_swarms';
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch swarms');
@@ -437,10 +535,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (map) {
               map.flyTo({ center: [longitude, latitude], zoom: 15 });
               if (userMarker) userMarker.remove();
-              userMarker = new mapboxgl.Marker({ color: '#ff0000' })
+              const mapLibLocal =
+                typeof maplibregl !== 'undefined' ? maplibregl : mapboxgl;
+              userMarker = new mapLibLocal.Marker({ color: '#ff0000' })
                 .setLngLat([longitude, latitude])
                 .setPopup(
-                  new mapboxgl.Popup().setHTML('<h6>Your Location</h6>'),
+                  new mapLibLocal.Popup().setHTML('<h6>Your Location</h6>'),
                 )
                 .addTo(map)
                 .togglePopup();
@@ -497,9 +597,13 @@ document.addEventListener('DOMContentLoaded', function () {
             map.flyTo({ center: [longitude, latitude], zoom: 15 });
 
             if (userMarker) userMarker.remove();
-            userMarker = new mapboxgl.Marker({ color: '#ff0000' })
+            const mapLibLocal =
+              typeof maplibregl !== 'undefined' ? maplibregl : mapboxgl;
+            userMarker = new mapLibLocal.Marker({ color: '#ff0000' })
               .setLngLat([longitude, latitude])
-              .setPopup(new mapboxgl.Popup().setHTML('<h6>Your Location</h6>'))
+              .setPopup(
+                new mapLibLocal.Popup().setHTML('<h6>Your Location</h6>'),
+              )
               .addTo(map)
               .togglePopup();
 
@@ -551,20 +655,43 @@ document.addEventListener('DOMContentLoaded', function () {
         const fileItem = document.createElement('div');
         fileItem.className =
           'd-flex justify-content-between align-items-center mb-2 p-2 border-bottom';
-        fileItem.innerHTML = `
-                    <div class="text-truncate me-2" style="max-width: 150px;">
-                        <i class="${file.type.startsWith('image/') ? 'fa-solid fa-image text-primary' : 'fa-solid fa-video text-info'} me-2"></i>
-                        ${file.name} <small class="text-muted">(${(file.size / (1024 * 1024)).toFixed(2)} MB)</small>
-                    </div>
-                    <div>
-                        <button type="button" class="btn btn-sm btn-outline-primary preview-file-btn me-1" data-index="${index}" title="Preview file">
-                            <i class="fa-solid fa-eye"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger remove-file-btn" data-index="${index}" aria-label="Remove file">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                `;
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'text-truncate me-2';
+        infoDiv.style.maxWidth = '150px';
+        const icon = document.createElement('i');
+        icon.className = `${file.type.startsWith('image/') ? 'fa-solid fa-image text-primary' : 'fa-solid fa-video text-info'} me-2`;
+        infoDiv.appendChild(icon);
+        infoDiv.appendChild(document.createTextNode(`${file.name} `));
+        const sizeSmall = document.createElement('small');
+        sizeSmall.className = 'text-muted';
+        sizeSmall.textContent = `(${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        infoDiv.appendChild(sizeSmall);
+
+        const actionsDiv = document.createElement('div');
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className =
+          'btn btn-sm btn-outline-primary preview-file-btn me-1';
+        previewBtn.setAttribute('data-index', String(index));
+        previewBtn.title = 'Preview file';
+        const previewIcon = document.createElement('i');
+        previewIcon.className = 'fa-solid fa-eye';
+        previewBtn.appendChild(previewIcon);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-sm btn-outline-danger remove-file-btn';
+        removeBtn.setAttribute('data-index', String(index));
+        removeBtn.setAttribute('aria-label', 'Remove file');
+        const removeIcon = document.createElement('i');
+        removeIcon.className = 'fa-solid fa-xmark';
+        removeBtn.appendChild(removeIcon);
+
+        actionsDiv.appendChild(previewBtn);
+        actionsDiv.appendChild(removeBtn);
+
+        fileItem.appendChild(infoDiv);
+        fileItem.appendChild(actionsDiv);
         selectedFilesList.appendChild(fileItem);
       });
       totalFileCount.textContent = selectedFiles.length + ' file(s) ready';
@@ -692,10 +819,10 @@ document.addEventListener('DOMContentLoaded', function () {
           'reporterPhone',
           document.getElementById('reporterPhone').value,
         );
-        confirmFormData.append(
-          'reporterSessionId',
-          localStorage.getItem('utba_visitor_id'),
-        );
+        const visitorId = localStorage.getItem('utba_visitor_id');
+        if (visitorId && visitorId !== 'null') {
+          confirmFormData.append('reporterSessionId', visitorId);
+        }
 
         if (prepareData.mediaURLs) {
           prepareData.mediaURLs.forEach((url) => {
@@ -743,6 +870,26 @@ document.addEventListener('DOMContentLoaded', function () {
   let currentMediaIndex = 0;
   let mediaURLs = [];
 
+  const isSafeMediaURL = (raw) => {
+    if (typeof raw !== 'string') return false;
+    const isLocalPage =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1';
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
+        return true;
+      }
+      return (
+        isLocalPage &&
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      );
+    } catch {
+      return false;
+    }
+  };
+
   const updateMediaViewer = () => {
     const imgViewer = document.getElementById('media-viewer');
     const videoViewer = document.getElementById('video-viewer');
@@ -752,6 +899,14 @@ document.addEventListener('DOMContentLoaded', function () {
     imgViewer.style.display = 'none';
     videoViewer.style.display = 'none';
     if (videoViewer.pause) videoViewer.pause();
+
+    if (!isSafeMediaURL(url)) {
+      console.warn('Blocked unsafe media URL scheme');
+      imgViewer.removeAttribute('src');
+      videoViewer.removeAttribute('src');
+      counter.textContent = `${currentMediaIndex + 1} of ${mediaURLs.length}`;
+      return;
+    }
 
     const isVideo =
       url
@@ -819,10 +974,26 @@ document.addEventListener('DOMContentLoaded', function () {
 
   (function trackVisit() {
     let visitorId = localStorage.getItem('utba_visitor_id');
-    if (!visitorId) {
-      visitorId =
-        Math.random().toString(36).substring(2, 15) +
-        Math.random().toString(36).substring(2, 15);
+    if (!visitorId || visitorId === 'null') {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        visitorId = crypto.randomUUID();
+      } else if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'));
+        visitorId = [
+          hex.slice(0, 4).join(''),
+          hex.slice(4, 6).join(''),
+          hex.slice(6, 8).join(''),
+          hex.slice(8, 10).join(''),
+          hex.slice(10, 16).join(''),
+        ].join('-');
+      } else {
+        console.warn('Web Crypto API unavailable; skipping visitor ID.');
+        return;
+      }
       localStorage.setItem('utba_visitor_id', visitorId);
     }
     fetch('/api/track_visit', {
@@ -851,11 +1022,6 @@ async function getNearestIntersection(lat, lng) {
   try {
     const response = await fetch(
       `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
-      {
-        headers: {
-          'User-Agent': 'utba-swarmmap (fkcurrie/utba-swarmmap)',
-        },
-      },
     );
     if (!response.ok) throw new Error('Nominatim error');
     const data = await response.json();

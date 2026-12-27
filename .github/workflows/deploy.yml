@@ -20,8 +20,144 @@ env:
   GCS_BUCKET_NAME: utba-swarmmap-media
 
 jobs:
+  security-gate:
+    name: Build, CVE & Code Analysis Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: npm Dependency CVE Gate (High/Critical)
+        run: npm audit --audit-level=high
+
+      - name: Linting
+        run: |
+          npx eslint "frontend/static/js/**/*.js"
+          npx markdownlint "**/*.md" --ignore node_modules
+
+      - name: YAML Lint
+        uses: ibiqlik/action-yamllint@2576378a8e339169678f9939646ee3ee325e845c # v3
+        with:
+          file_or_dir: .
+          config_file: .yamllint.yaml
+
+      - name: Commitlint
+        uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Backend Testing
+        run: |
+          cd backend
+          go test -race -v ./...
+
+      - name: Frontend Go Testing
+        run: |
+          cd frontend
+          go test -v ./...
+
+      - name: Go CVE Gate (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          (cd backend && govulncheck ./...)
+          (cd frontend && govulncheck ./...)
+
+      - name: Go SAST Gate (gosec High/Critical)
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          (cd backend && gosec -severity high -confidence medium -exclude=G706 ./...)
+          (cd frontend && gosec -severity high -confidence medium -exclude=G706 ./...)
+
+      - name: Multi-Language SAST Gate (Opengrep Error/High)
+        run: |
+          curl -fsSL -o /tmp/opengrep \
+            https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  /tmp/opengrep" | sha256sum -c -
+          chmod +x /tmp/opengrep
+          /tmp/opengrep scan --config auto --severity ERROR \
+            --exclude node_modules --exclude playwright-report --error .
+
+      - name: Trivy Filesystem Gate (Vuln, Misconfig & Secret High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Prepare Backend Assets
+        run: cp -r frontend/static backend/static
+
+      - name: Build Candidate Container Images
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+          VERSION="$REF_NAME-$SHORT_SHA"
+          docker build -t "swarmmap-frontend:$COMMIT_SHA" ./frontend
+          docker build \
+            --build-arg BUILD_VERSION="$VERSION" \
+            --build-arg BUILD_DATE="$BUILD_DATE" \
+            -t "swarmmap-backend:$COMMIT_SHA" ./backend
+
+      - name: Trivy Container Image Gate — Frontend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: swarmmap-frontend:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Trivy Container Image Gate — Backend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: swarmmap-backend:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+      - name: Save Verified Container Images
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p verified-images
+          docker save "swarmmap-frontend:$COMMIT_SHA" | gzip -1 > verified-images/frontend.tar.gz
+          docker save "swarmmap-backend:$COMMIT_SHA" | gzip -1 > verified-images/backend.tar.gz
+
+      - name: Upload Verified Container Images
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-images
+          path: verified-images/
+          retention-days: 1
+
   deploy:
-    name: Validate, Build, and Deploy
+    name: Deploy to Cloud Run
+    needs: security-gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,12 +166,23 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
+      - name: Download Verified Container Images
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: verified-images
+          path: verified-images/
+
+      - name: Load Verified Container Images
+        run: |
+          gunzip -c verified-images/frontend.tar.gz | docker load
+          gunzip -c verified-images/backend.tar.gz | docker load
+
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: 'npm'
@@ -43,66 +190,33 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Linting
-        run: |
-          npx eslint "frontend/static/js/**/*.js"
-          npx markdownlint "**/*.md" --ignore node_modules
-
-      - name: YAML Lint
-        uses: ibiqlik/action-yamllint@v3
-        with:
-          file_or_dir: .
-          config_file: .yamllint.yaml
-
-      - name: Commitlint
-        uses: wagoid/commitlint-github-action@v6
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-
-      - name: Backend Testing
-        run: |
-          cd backend
-          go test -v ./...
-
-      - name: Prepare Backend Assets
-        run: cp -r frontend/static backend/static
-
-      - name: Docker Build Test
-        run: |
-          docker build -t test-backend ./backend
-          docker build -t test-frontend ./frontend
-
       - name: Google Auth
         id: auth
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: 'projects/18499119240/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider'
           service_account: 'github-actions-deployer@utba-swarmmap.iam.gserviceaccount.com'
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
       - name: Configure Docker
         run: |
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
-      - name: Build and Push Frontend
+      - name: Tag and Push Frontend
+        env:
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/frontend"
-          docker build -t "$IMAGE_NAME:${{ github.sha }}" ./frontend
-          docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:${{ github.sha }}"
+          docker tag "swarmmap-frontend:$COMMIT_SHA" "$IMAGE_NAME:$COMMIT_SHA"
+          docker tag "swarmmap-frontend:$COMMIT_SHA" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$COMMIT_SHA"
           docker push "$IMAGE_NAME:latest"
 
       - name: Deploy Frontend to Cloud Run
         id: deploy-frontend
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
         with:
           service: ${{ env.FRONTEND_SERVICE }}
           region: ${{ env.REGION }}
@@ -122,23 +236,19 @@ jobs:
           fi
           echo "url=$URL" >> $GITHUB_OUTPUT
 
-      - name: Build and Push Backend
+      - name: Tag and Push Backend
+        env:
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/backend"
-          SHORT_SHA=$(git rev-parse --short HEAD)
-          BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          VERSION="${{ github.ref_name }}-$SHORT_SHA"
-          docker build \
-            --build-arg BUILD_VERSION="$VERSION" \
-            --build-arg BUILD_DATE="$BUILD_DATE" \
-            -t "$IMAGE_NAME:${{ github.sha }}" ./backend
-          docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:${{ github.sha }}"
+          docker tag "swarmmap-backend:$COMMIT_SHA" "$IMAGE_NAME:$COMMIT_SHA"
+          docker tag "swarmmap-backend:$COMMIT_SHA" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$COMMIT_SHA"
           docker push "$IMAGE_NAME:latest"
 
       - name: Deploy Backend to Cloud Run
         id: deploy-backend
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@251330ba9a8a34bfbc1622895f42e1d53fd14522 # v2
         with:
           service: ${{ env.SERVICE }}
           region: ${{ env.REGION }}
@@ -187,18 +297,20 @@ jobs:
         if: failure() && (steps.validation.outcome == 'failure' || steps.health-check.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_SHA: ${{ github.sha }}
+          DEPLOY_URL: ${{ steps.deploy-backend.outputs.url }}
         run: |
           chmod +x scripts/handle-deployment-failure.sh
           ./scripts/handle-deployment-failure.sh \
             "${{ env.SERVICE }}" \
             "${{ env.FRONTEND_SERVICE }}" \
             "${{ env.REGION }}" \
-            "${{ steps.deploy-backend.outputs.url }}" \
-            "${{ github.sha }}"
+            "$DEPLOY_URL" \
+            "$COMMIT_SHA"
 
       - name: Upload Test Results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report
           path: playwright-report/

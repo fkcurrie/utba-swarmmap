@@ -15,16 +15,17 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"cloud.google.com/go/storage"
-	"cloud.google.com/go/vertexai/genai"
 	"github.com/fkcurrie/utba-swarmmap/handlers"
+	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"google.golang.org/genai"
 )
 
 var (
-	version   = "0.6.0"
+	version   = "dev"
 	buildDate = "unknown"
 )
 
@@ -101,20 +102,34 @@ func main() {
 	// Initialize services
 	swarmService := service.NewSwarmService(dataStore)
 
-	// Initialize LocationService
-	var locationService handlers.LocationService
+	// Initialize LocationService (wrapped in geohash-rounded cache)
+	var baseLocationService handlers.LocationService
 	mapboxToken := strings.TrimSpace(os.Getenv("MAPBOX_ACCESS_TOKEN"))
-	if mapboxToken != "" {
-		locationService = &handlers.MapboxLocationService{
+	geoapifyKey := strings.TrimSpace(os.Getenv("GEOAPIFY_API_KEY"))
+	switch {
+	case geoapifyKey != "":
+		baseLocationService = &handlers.GeoapifyLocationService{
+			Client: &http.Client{Timeout: 10 * time.Second},
+			APIKey: geoapifyKey,
+		}
+		slog.Info("Using Geoapify Location Service")
+	case mapboxToken != "":
+		baseLocationService = &handlers.MapboxLocationService{
 			Client:      &http.Client{Timeout: 10 * time.Second},
 			AccessToken: mapboxToken,
 		}
 		slog.Info("Using Mapbox Location Service")
-	} else {
-		locationService = &handlers.NominatimLocationService{
+	default:
+		baseLocationService = &handlers.NominatimLocationService{
 			Client: &http.Client{Timeout: 10 * time.Second},
 		}
 		slog.Info("Using Nominatim Location Service")
+	}
+	locationService := &handlers.CachedLocationService{
+		Inner:      baseLocationService,
+		Precision:  7,
+		TTL:        24 * time.Hour,
+		MaxEntries: 1000,
 	}
 
 	frontendAssetsURL := strings.TrimSpace(getEnv("FRONTEND_ASSETS_URL", ""))
@@ -132,38 +147,94 @@ func main() {
 		slog.Info("GitHub integration configured", "repo", githubRepo)
 	}
 
-	// Initialize AI Service
+	// Initialize AI Service via Google Gen AI SDK (Vertex AI backend, ADC credentials)
 	var aiService handlers.AIService
-	geminiModel := getEnv("GEMINI_MODEL", "gemini-1.5-flash") // Default to a known stable model
-	gcpLocation := getEnv("GCP_LOCATION", "us-central1")
+	geminiProjectID := getEnv("GEMINI_PROJECT_ID", "gca-gke-2025")
+	geminiModel := getEnv("GEMINI_MODEL", "gemini-4-neon")
+	geminiLocation := getEnv("GEMINI_LOCATION", "global")
 
-	aiClient, err := genai.NewClient(ctx, projectID, gcpLocation)
+	aiClient, err := genai.NewClient(ctx, &genai.ClientConfig{
+		Backend:  genai.BackendVertexAI,
+		Project:  geminiProjectID,
+		Location: geminiLocation,
+	})
 	if err != nil {
-		slog.Warn("Failed to initialize Vertex AI client, AI interpretation will be disabled", "error", err)
+		slog.Warn("Failed to initialize Vertex AI Gemini client, AI interpretation will be disabled", "error", err)
 	} else {
-		defer aiClient.Close()
 		aiService = &handlers.VertexAIService{
 			Client: aiClient,
 			Model:  geminiModel,
 		}
-		slog.Info("Vertex AI Gemini service initialized", "model", geminiModel, "location", gcpLocation)
+		slog.Info("Vertex AI Gemini service initialized", "project", geminiProjectID, "model", geminiModel, "location", geminiLocation)
+	}
+
+	siteCfg := models.DefaultSiteConfig()
+	siteCfg.AppName = getEnv("SITE_NAME", siteCfg.AppName)
+	siteCfg.Tagline = getEnv("SITE_TAGLINE", siteCfg.Tagline)
+	siteCfg.OriginLabel = getEnv("SITE_ORIGIN_LABEL", siteCfg.OriginLabel)
+	siteCfg.ContactEmail = getEnv("SITE_CONTACT_EMAIL", siteCfg.ContactEmail)
+	siteCfg.DSAREmail = getEnv("SITE_DSAR_EMAIL", siteCfg.ContactEmail)
+	if v, err := strconv.ParseFloat(getEnv("SITE_DEFAULT_LAT", ""), 64); err == nil {
+		siteCfg.DefaultLat = v
+	}
+	if v, err := strconv.ParseFloat(getEnv("SITE_DEFAULT_LNG", ""), 64); err == nil {
+		siteCfg.DefaultLng = v
+	}
+	if v, err := strconv.Atoi(getEnv("SITE_DEFAULT_ZOOM", "")); err == nil && v > 0 {
+		siteCfg.DefaultZoom = v
+	}
+
+	platformAdminEmails := map[string]bool{}
+	for _, raw := range strings.Split(os.Getenv("PLATFORM_ADMIN_EMAILS"), ",") {
+		if email := strings.ToLower(strings.TrimSpace(raw)); email != "" {
+			platformAdminEmails[email] = true
+		}
+	}
+
+	// Optional idempotent CLI subcommand to seed the 3 regional test clubs (nam, eur, apj)
+	if len(os.Args) > 1 && os.Args[1] == "seed-test-orgs" {
+		if err := store.SeedTestOrganizations(ctx, dataStore); err != nil {
+			slog.Error("Failed to seed test organizations", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("Seeded 3 regional test clubs (nam, eur, apj)")
+		return
+	}
+	if strings.EqualFold(os.Getenv("SEED_TEST_ORGS"), "true") {
+		if err := store.SeedTestOrganizations(ctx, dataStore); err != nil {
+			slog.Warn("Failed to seed test organizations on startup", "error", err)
+		} else {
+			slog.Info("Seeded 3 regional test clubs (nam, eur, apj)")
+		}
+	}
+
+	regionHosts := map[string]string{
+		"nam": getEnv("REGION_HOST_NAM", ""),
+		"eur": getEnv("REGION_HOST_EUR", ""),
+		"apj": getEnv("REGION_HOST_APJ", ""),
 	}
 
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
-		Store:             dataStore,
-		SwarmService:      swarmService,
-		LocationService:   locationService,
-		GitHubService:     &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
-		AIService:         aiService,
-		GoogleOAuthConfig: googleOAuthConfig,
-		Version:           version,
-		BuildDate:         buildDate,
-		Templates:         templates,
-		FrontendAssetsURL: frontendAssetsURL,
-		MapboxToken:       mapboxToken,
-		GithubToken:       githubToken,
-		GithubRepo:        githubRepo,
+		Store:               dataStore,
+		PlatformStore:       dataStore,
+		OrgStore:            dataStore,
+		SwarmService:        swarmService,
+		LocationService:     locationService,
+		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
+		AIService:           aiService,
+		GoogleOAuthConfig:   googleOAuthConfig,
+		PlatformAdminEmails: platformAdminEmails,
+		RegionHosts:         regionHosts,
+		SiteConfig:          siteCfg,
+		Version:             version,
+		BuildDate:           buildDate,
+		Templates:           templates,
+		FrontendAssetsURL:   frontendAssetsURL,
+		MapboxToken:         mapboxToken,
+		BucketName:          bucketName,
+		GithubToken:         githubToken,
+		GithubRepo:          githubRepo,
 	}
 
 	mux := http.NewServeMux()
@@ -202,13 +273,17 @@ func main() {
 	// Root handler matches "/" exactly. Go 1.22+ patterns with "GET" also match "HEAD".
 	// We use the exact match pattern /{$} to ensure it doesn't act as a catch-all for other paths.
 	mux.HandleFunc("GET /{$}", h.IndexHandler)
+	mux.HandleFunc("GET /about", h.AboutHandler)
+	mux.HandleFunc("GET /terms", h.TermsHandler)
+	mux.HandleFunc("GET /privacy", h.PrivacyHandler)
+	mux.HandleFunc("GET /c/{slug}", h.OrgSlugRedirectHandler)
+	mux.HandleFunc("GET /api/organizations", h.ListOrganizationsHandler)
+	mux.HandleFunc("GET /api/route_preview", h.RoutePreviewHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
 	mux.HandleFunc("GET /register", h.RegisterPageHandler)
 	mux.HandleFunc("GET /auth/google", h.GoogleLoginHandler)
 	mux.HandleFunc("GET /auth/google/callback", h.GoogleCallbackHandler)
-	mux.HandleFunc("GET /auth/apple", h.AppleLoginHandler)
-	mux.HandleFunc("GET /auth/apple/callback", h.AppleCallbackHandler)
 	mux.HandleFunc("POST /auth/login", h.UsernameLoginHandler)
 	mux.HandleFunc("POST /auth/register", h.UsernameRegisterHandler)
 	mux.HandleFunc("GET /auth/verify-email", h.VerifyEmailHandler)
@@ -222,10 +297,13 @@ func main() {
 	mux.HandleFunc("POST /confirm_swarm", h.ConfirmSwarmHandler)
 	mux.HandleFunc("POST /demo/generate_sample_data", h.RequireAuth(h.RequireRole("site_admin", h.VerifyCSRF(http.HandlerFunc(h.GenerateSampleDataHandler)))).ServeHTTP)
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
-	mux.Handle("POST /api/feedback", h.WithSession(h.VerifyCSRF(http.HandlerFunc(h.FeedbackHandler))))
+	feedbackLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)
+	mux.Handle("POST /api/feedback", feedbackLimiter(h.WithSession(h.VerifyCSRF(http.HandlerFunc(h.FeedbackHandler)))))
 	mux.Handle("GET /api/visits", h.RequireAuth(h.RequireRole("site_admin", http.HandlerFunc(h.VisitsAPIHandler))))
-	mux.HandleFunc("GET /bootstrap", h.BootstrapHandler)
-	mux.HandleFunc("POST /bootstrap", h.BootstrapHandler)
+
+	// Platform owner console (Google OAuth only, PLATFORM_ADMIN_EMAILS allowlist)
+	mux.Handle("GET /platform", h.RequirePlatformAdmin(http.HandlerFunc(h.PlatformConsoleHandler)))
+	mux.Handle("POST /platform/config", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateConfigHandler))))
 
 	// Authenticated routes
 	mux.Handle("GET /dashboard", h.RequireAuth(http.HandlerFunc(h.DashboardHandler)))

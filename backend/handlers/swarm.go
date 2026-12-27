@@ -4,18 +4,21 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
-	"path/filepath"
+	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
 )
 
@@ -150,11 +153,17 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate reference ID
-	swarmID := r.FormValue("referenceID")
-	if swarmID == "" {
+	rawSwarmID := r.FormValue("referenceID")
+	if rawSwarmID == "" {
 		h.jsonError(w, "Reference ID is required", http.StatusBadRequest)
 		return
 	}
+	parsedID, err := uuid.Parse(rawSwarmID)
+	if err != nil || rawSwarmID != parsedID.String() {
+		h.jsonError(w, "Invalid reference ID", http.StatusBadRequest)
+		return
+	}
+	swarmID := parsedID.String()
 
 	// Validate required fields
 	description := r.FormValue("description")
@@ -182,27 +191,25 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	reporterEmail := r.FormValue("reporterEmail")
 	reporterPhone := r.FormValue("reporterPhone")
 	reporterSessionID := r.FormValue("reporterSessionId")
-	mediaURLs := r.Form["mediaURLs"]
+	mediaURLs := make([]string, 0, len(r.Form["mediaURLs"]))
+	for _, rawURL := range r.Form["mediaURLs"] {
+		if err := validateMediaURL(rawURL, h.BucketName, swarmID); err != nil {
+			h.jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		mediaURLs = append(mediaURLs, rawURL)
+	}
 
-	// Handle file uploads
+	// Validate every direct file upload BEFORE reserving the Firestore document
+	// or uploading any bytes to GCS.
 	form := r.MultipartForm
 	if form != nil && form.File != nil {
 		for _, files := range form.File {
 			for _, fileHeader := range files {
-				file, err := fileHeader.Open()
-				if err != nil {
-					slog.Error("Error opening uploaded file", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
+				if err := h.validateFile(fileHeader); err != nil {
+					h.jsonError(w, err.Error(), http.StatusBadRequest)
+					return
 				}
-				url, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
-				if closeErr := file.Close(); closeErr != nil {
-					slog.Warn("Failed to close file", "error", closeErr)
-				}
-				if err != nil {
-					slog.Error("Error uploading file to GCS", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
-					continue
-				}
-				mediaURLs = append(mediaURLs, url)
 			}
 		}
 	}
@@ -225,10 +232,53 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		ReporterSessionID:    reporterSessionID,
 	}
 
+	// Reserve the swarm document before uploading multipart blobs so duplicate
+	// referenceID attempts return 409 without creating orphaned GCS objects.
 	if err := h.Store.CreateSwarm(r.Context(), report); err != nil {
+		if errors.Is(err, store.ErrAlreadyExists) {
+			h.jsonError(w, "Swarm report already exists", http.StatusConflict)
+			return
+		}
 		slog.Error("Error creating swarm in store", "error", err)
 		h.jsonError(w, "Failed to save report", http.StatusInternalServerError)
 		return
+	}
+
+	// Handle direct file uploads after reserving the document
+	uploadedAny := false
+	if form != nil && form.File != nil {
+		for _, files := range form.File {
+			for _, fileHeader := range files {
+				file, err := fileHeader.Open()
+				if err != nil {
+					slog.Error("Error opening uploaded file", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
+					h.jsonError(w, "Failed to open uploaded file", http.StatusInternalServerError)
+					return
+				}
+				uploadedURL, err := h.Store.UploadToGCS(r.Context(), swarmID, file, fileHeader.Filename)
+				if closeErr := file.Close(); closeErr != nil {
+					slog.Warn("Failed to close file", "error", closeErr)
+				}
+				if err != nil {
+					slog.Error("Error uploading file to GCS", "error", err, "filename", h.sanitize(fileHeader.Filename)) // #nosec G706
+					h.jsonError(w, "Failed to upload file to storage", http.StatusInternalServerError)
+					return
+				}
+				mediaURLs = append(mediaURLs, uploadedURL)
+				uploadedAny = true
+			}
+		}
+	}
+
+	if uploadedAny {
+		report.ReportedMediaURLs = mediaURLs
+		if err := h.Store.UpdateSwarm(r.Context(), swarmID, []firestore.Update{
+			{Path: "reportedMediaURLs", Value: mediaURLs},
+		}); err != nil {
+			slog.Error("Error updating swarm media URLs", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			h.jsonError(w, "Failed to save uploaded media", http.StatusInternalServerError)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -257,9 +307,31 @@ func validateCoordinates(lat, lon string) (float64, float64, error) {
 	return latitude, longitude, nil
 }
 
+var (
+	errSwarmForbidden = errors.New("forbidden swarm mutation")
+	errSwarmConflict  = errors.New("swarm state conflict")
+
+	allowedSwarmStatuses = map[string]bool{
+		"Reported": true,
+		"Verified": true,
+		"Claimed":  true,
+		"Captured": true,
+	}
+)
+
+func isSwarmAdmin(session *models.Session) bool {
+	return session != nil && (session.Role == "collector_admin" || session.Role == "site_admin")
+}
+
 func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		h.jsonError(w, "Only POST method is allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		h.jsonError(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -289,15 +361,31 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 		h.jsonError(w, "Missing id or status in request", http.StatusBadRequest)
 		return
 	}
+	if !allowedSwarmStatuses[updateReq.Status] {
+		h.jsonError(w, "Invalid swarm status", http.StatusBadRequest)
+		return
+	}
 
 	currentTime := time.Now()
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "status", Value: updateReq.Status})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: currentTime})
-
-	if err := h.Store.UpdateSwarm(r.Context(), updateReq.ID, updates); err != nil {
-		slog.Error("Failed to update report in Firestore", "error", err, "id", h.sanitize(updateReq.ID)) // #nosec G706
-		h.jsonError(w, "Error updating report", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), updateReq.ID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmForbidden
+		}
+		return []firestore.Update{
+			{Path: "status", Value: updateReq.Status},
+			{Path: "lastUpdatedTimestamp", Value: currentTime},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			h.jsonError(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			h.jsonError(w, "Forbidden", http.StatusForbidden)
+		default:
+			slog.Error("Failed to update report in Firestore", "error", err, "id", h.sanitize(updateReq.ID)) // #nosec G706
+			h.jsonError(w, "Error updating report", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -318,7 +406,7 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -331,23 +419,52 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Swarm ID required", http.StatusBadRequest)
 		return
 	}
-
-	var updates []firestore.Update
-	switch action {
-	case "assign":
-		updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: session.UserID})
-		updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: session.Username})
-		updates = append(updates, firestore.Update{Path: "status", Value: "Claimed"})
-	case "unassign":
-		updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: ""})
-		updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: ""})
-		updates = append(updates, firestore.Update{Path: "status", Value: "Reported"})
+	if action != "assign" && action != "unassign" {
+		http.Error(w, "Invalid action", http.StatusBadRequest)
+		return
 	}
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
 
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		switch action {
+		case "assign":
+			if !isSwarmAdmin(session) && current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
+				return nil, errSwarmConflict
+			}
+			if !isSwarmAdmin(session) && current.Status != "Reported" && current.Status != "Verified" {
+				return nil, errSwarmConflict
+			}
+			return []firestore.Update{
+				{Path: "assignedCollectorID", Value: session.UserID},
+				{Path: "assignedCollectorEmail", Value: session.Username},
+				{Path: "status", Value: "Claimed"},
+				{Path: "lastUpdatedTimestamp", Value: time.Now()},
+			}, nil
+		case "unassign":
+			if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+				return nil, errSwarmForbidden
+			}
+			return []firestore.Update{
+				{Path: "assignedCollectorID", Value: ""},
+				{Path: "assignedCollectorEmail", Value: ""},
+				{Path: "status", Value: "Reported"},
+				{Path: "lastUpdatedTimestamp", Value: time.Now()},
+			}, nil
+		default:
+			return nil, errSwarmConflict
+		}
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		case errors.Is(err, errSwarmConflict):
+			http.Error(w, "Swarm is already assigned or cannot be claimed", http.StatusConflict)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -362,7 +479,7 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -374,15 +491,30 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: session.UserID})
-	updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: session.Username})
-	updates = append(updates, firestore.Update{Path: "status", Value: "Claimed"})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
-
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmConflict
+		}
+		if current.Status != "Reported" && current.Status != "Verified" && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmConflict
+		}
+		return []firestore.Update{
+			{Path: "assignedCollectorID", Value: session.UserID},
+			{Path: "assignedCollectorEmail", Value: session.Username},
+			{Path: "status", Value: "Claimed"},
+			{Path: "lastUpdatedTimestamp", Value: time.Now()},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmConflict):
+			http.Error(w, "Swarm is already claimed or unavailable", http.StatusConflict)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -397,7 +529,7 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
-	if !ok {
+	if !ok || session == nil {
 		slog.Error("Could not retrieve session from context")
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
@@ -409,21 +541,61 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var updates []firestore.Update
-	updates = append(updates, firestore.Update{Path: "assignedCollectorID", Value: ""})
-	updates = append(updates, firestore.Update{Path: "assignedCollectorEmail", Value: ""})
-	updates = append(updates, firestore.Update{Path: "status", Value: "Reported"})
-	updates = append(updates, firestore.Update{Path: "lastUpdatedTimestamp", Value: time.Now()})
-
-	if err := h.Store.UpdateSwarm(r.Context(), swarmID, updates); err != nil {
-		slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
-		http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
+			return nil, errSwarmForbidden
+		}
+		return []firestore.Update{
+			{Path: "assignedCollectorID", Value: ""},
+			{Path: "assignedCollectorEmail", Value: ""},
+			{Path: "status", Value: "Reported"},
+			{Path: "lastUpdatedTimestamp", Value: time.Now()},
+		}, nil
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			http.Error(w, "Forbidden", http.StatusForbidden)
+		default:
+			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
+			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)
+		}
 		return
 	}
 
 	slog.Info("Swarm unclaimed", "swarmID", h.sanitize(swarmID), "userID", h.sanitize(session.UserID)) // #nosec G706
 
 	http.Redirect(w, r, "/swarmlist", http.StatusSeeOther)
+}
+
+func validateMediaURL(rawURL, bucketName, swarmID string) error {
+	if bucketName == "" {
+		return fmt.Errorf("media uploads are not configured")
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("invalid media URL")
+	}
+	if parsed.Scheme != "https" || parsed.Host != "storage.googleapis.com" {
+		return fmt.Errorf("media URL must reference the application storage bucket")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("invalid media URL components")
+	}
+	if parsed.RawPath != "" || path.Clean(parsed.Path) != parsed.Path || rawURL != parsed.String() {
+		return fmt.Errorf("invalid media URL path")
+	}
+	expectedPrefix := fmt.Sprintf("/%s/%s/", bucketName, swarmID)
+	if !strings.HasPrefix(parsed.Path, expectedPrefix) {
+		return fmt.Errorf("media URL does not match swarm reference ID")
+	}
+	filename := strings.TrimPrefix(parsed.Path, expectedPrefix)
+	if filename == "" || strings.ContainsAny(filename, "/\\") || filename == "." || filename == ".." {
+		return fmt.Errorf("invalid media filename in URL")
+	}
+	return nil
 }
 
 func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
@@ -437,32 +609,13 @@ func (h *Handlers) validateFile(fileHeader *multipart.FileHeader) error {
 	}
 	defer file.Close()
 
-	// Read the first 512 bytes to detect content type
+	// Read the first 512 bytes completely to detect content type and container magic bytes.
 	buffer := make([]byte, 512)
-	n, err := file.Read(buffer)
-	if err != nil && err != io.EOF {
+	n, err := io.ReadFull(file, buffer)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return fmt.Errorf("failed to read file %s: %v", fileHeader.Filename, err)
 	}
 
-	contentType := http.DetectContentType(buffer[:n])
-
-	if allowedImageTypes[contentType] || allowedVideoTypes[contentType] {
-		return nil
-	}
-
-	// Fallback to extension check for types not easily detected by DetectContentType
-	// (like some video formats)
-	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
-	allowedExtensions := map[string]bool{
-		".heic": true, ".heif": true,
-		".mp4": true, ".webm": true, ".mov": true, ".avi": true, ".3gp": true, ".mpeg": true,
-		".ogv": true, ".ts": true, ".mkv": true, ".m4v": true,
-	}
-
-	if allowedExtensions[ext] {
-		slog.Info("File accepted by extension", "filename", h.sanitize(fileHeader.Filename), "extension", h.sanitize(ext), "contentType", h.sanitize(contentType)) // #nosec G706
-		return nil
-	}
-
-	return fmt.Errorf("file %s has unsupported type %s (extension: %s)", fileHeader.Filename, contentType, ext)
+	_, _, err = store.ValidateMediaHeader(fileHeader.Filename, buffer[:n])
+	return err
 }

@@ -4,14 +4,17 @@ package handlers
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"html/template"
 	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
+	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 )
 
@@ -20,20 +23,64 @@ type AIService interface {
 }
 
 type Handlers struct {
-	Store             store.Storer
-	SwarmService      service.SwarmService
-	LocationService   LocationService
-	GitHubService     GitHubService
-	AIService         AIService
-	GoogleOAuthConfig *oauth2.Config
-	AppleOAuthConfig  *oauth2.Config
-	Version           string
-	BuildDate         string
-	Templates         *template.Template
-	FrontendAssetsURL string
-	MapboxToken       string
-	GithubToken       string
-	GithubRepo        string
+	Store               store.Storer
+	PlatformStore       store.PlatformStorer
+	OrgStore            store.OrgStorer
+	SwarmService        service.SwarmService
+	LocationService     LocationService
+	GitHubService       GitHubService
+	AIService           AIService
+	GoogleOAuthConfig   *oauth2.Config
+	PlatformAdminEmails map[string]bool
+	RegionHosts         map[string]string
+	SiteConfig          models.SiteConfig
+	Version             string
+	BuildDate           string
+	Templates           *template.Template
+	FrontendAssetsURL   string
+	MapboxToken         string
+	BucketName          string
+	GithubToken         string
+	GithubRepo          string
+}
+
+func (h *Handlers) effectiveSiteConfig() models.SiteConfig {
+	cfg := models.DefaultSiteConfig()
+	if h.SiteConfig.AppName != "" {
+		cfg.AppName = h.SiteConfig.AppName
+	}
+	if h.SiteConfig.Tagline != "" {
+		cfg.Tagline = h.SiteConfig.Tagline
+	}
+	if h.SiteConfig.OriginLabel != "" {
+		cfg.OriginLabel = h.SiteConfig.OriginLabel
+	}
+	if h.SiteConfig.ContactEmail != "" {
+		cfg.ContactEmail = h.SiteConfig.ContactEmail
+	}
+	if h.SiteConfig.DSAREmail != "" {
+		cfg.DSAREmail = h.SiteConfig.DSAREmail
+	} else if h.SiteConfig.ContactEmail != "" {
+		cfg.DSAREmail = h.SiteConfig.ContactEmail
+	}
+	if h.SiteConfig.DefaultZoom > 0 {
+		cfg.DefaultLat = h.SiteConfig.DefaultLat
+		cfg.DefaultLng = h.SiteConfig.DefaultLng
+		cfg.DefaultZoom = h.SiteConfig.DefaultZoom
+	}
+	return cfg
+}
+
+func (h *Handlers) baseTemplateData(title string, session *models.Session) map[string]interface{} {
+	return map[string]interface{}{
+		"Title":             title,
+		"Site":              h.effectiveSiteConfig(),
+		"Version":           h.Version,
+		"BuildDate":         h.BuildDate,
+		"User":              session,
+		"FrontendAssetsURL": h.FrontendAssetsURL,
+		"MapboxToken":       h.MapboxToken,
+	}
 }
 
 func (h *Handlers) jsonError(w http.ResponseWriter, message string, code int) {
@@ -64,13 +111,20 @@ func (h *Handlers) IndexHandler(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("IndexHandler: no session found")
 	}
 
-	data := map[string]interface{}{
-		"Title":             "Home",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
+	data := h.baseTemplateData("Home", session)
+
+	// Issue an HttpOnly reporter_session cookie for unauthenticated visitors so
+	// GetSwarms can scope reports to the caller's own browser session.
+	if _, err := r.Cookie("reporter_session"); err != nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "reporter_session",
+			Value:    uuid.New().String(),
+			Path:     "/",
+			MaxAge:   86400 * 30,
+			HttpOnly: true,
+			Secure:   true,
+			SameSite: http.SameSiteLaxMode,
+		})
 	}
 
 	err := h.Templates.ExecuteTemplate(w, "index.html", data)
@@ -87,10 +141,20 @@ func (h *Handlers) GetSwarmsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	sessionID := r.URL.Query().Get("sessionId")
+	querySessionID := strings.TrimSpace(r.URL.Query().Get("sessionId"))
 	session := h.getSession(r)
 
-	currentReports, err := h.SwarmService.GetSwarms(ctx, sessionID, session)
+	effectiveSessionID := ""
+	if session != nil {
+		effectiveSessionID = querySessionID
+	} else if cookie, err := r.Cookie("reporter_session"); err == nil && cookie.Value != "" && cookie.Value != "null" {
+		// Never trust an arbitrary query sessionId for unauthenticated callers.
+		if querySessionID == "" || subtle.ConstantTimeCompare([]byte(querySessionID), []byte(cookie.Value)) == 1 {
+			effectiveSessionID = cookie.Value
+		}
+	}
+
+	currentReports, err := h.SwarmService.GetSwarms(ctx, effectiveSessionID, session)
 	if err != nil {
 		slog.Error("Error fetching reports from service", "error", err) // #nosec G706
 		h.jsonError(w, "Error fetching reports", http.StatusInternalServerError)

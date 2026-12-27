@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Nightly Security & Vulnerability Scan
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: Go Vulnerability Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Setup Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+      - name: Run govulncheck (backend & frontend)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          (cd backend && govulncheck ./...)
+          (cd frontend && govulncheck ./...)
+
+  npm-audit:
+    name: npm Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Audit npm dependencies
+        run: npm ci && npm audit --audit-level=high
+
+  trivy-fs:
+    name: Trivy Filesystem & Config Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Trivy Filesystem Scan (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+
+  opengrep:
+    name: Opengrep Multi-Language SAST
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Run Opengrep SAST (Error/High)
+        run: |
+          curl -fsSL -o /tmp/opengrep \
+            https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  /tmp/opengrep" | sha256sum -c -
+          chmod +x /tmp/opengrep
+          /tmp/opengrep scan --config auto --severity ERROR \
+            --exclude node_modules --exclude playwright-report --error .

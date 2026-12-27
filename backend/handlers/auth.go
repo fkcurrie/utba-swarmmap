@@ -61,7 +61,7 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	user, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error getting user by email", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error getting user by email", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -86,7 +86,7 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	h.createSessionAndRedirect(w, r, user)
+	h.createSessionAndRedirect(w, r, user, "password")
 }
 
 // UsernameRegisterHandler handles registration requests with username and password.
@@ -113,7 +113,7 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	ctx := r.Context()
 	existingUser, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error checking existing user", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error checking existing user", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -153,41 +153,27 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 		CompetencyNotes:   competencyNotes,
 	}
 
-	_, err = h.Store.CreateUser(ctx, user)
+	userID, err := h.Store.CreateUser(ctx, user)
 	if err != nil {
-		slog.Error("Error creating user", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error creating user", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
+	user.ID = userID
 
-	// In a real app, send an email with the verification link.
-	// For this exercise, we'll just log it.
-	slog.Info("USER CREATED", "email", h.sanitize(email), "verificationToken", h.sanitize(verificationToken)) // #nosec G706
+	slog.Info("User created", "userID", h.sanitize(userID)) // #nosec G706
 
 	// Send notification to admins
 	h.sendAdminNotification(user)
 
-	h.renderMessagePage(w, "Application Submitted", "Your application has been submitted successfully. Please check your email (see logs) to verify your account. An administrator will review your application soon.")
+	h.renderMessagePage(w, "Application Submitted", "Your application has been submitted successfully. Please check your email to verify your account. An administrator will review your application soon.")
 }
 
 func (h *Handlers) sendAdminNotification(user models.User) {
-	// For this implementation, we will log the "email" content.
-	// In a production environment, this would use net/smtp to send a real email.
-	subject := "New Collector Access Request"
-	body := "A new collector access request has been submitted.\n\n" +
-		"Name: " + user.Name + "\n" +
-		"Email: " + user.Email + "\n" +
-		"Location: " + user.Location + "\n" +
-		"Experience: " + strconv.Itoa(user.ExperienceYears) + " years\n" +
-		"Equipment: " + user.Equipment + "\n" +
-		"Competency: " + user.CompetencyNotes + "\n\n" +
-		"Review application here: /admin"
-
-	slog.Info("ADMIN NOTIFICATION EMAIL",
-		"subject", subject,
-		"to", "admin@example.com", // In real app, fetch from config/db
-		"userID", user.ID,
-		"body", body,
+	// Log only non-sensitive metadata until transactional email dispatch is configured.
+	slog.Info("Admin notification queued",
+		"event", "new_collector_access_request",
+		"userID", h.sanitize(user.ID), // #nosec G706
 	)
 }
 
@@ -202,7 +188,7 @@ func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user, err := h.Store.GetUserByVerificationToken(ctx, token)
 	if err != nil {
-		slog.Error("Error getting user by verification token", "error", err, "token", h.sanitize(token)) // #nosec G706
+		slog.Error("Error getting user by verification token", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -225,12 +211,13 @@ func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	h.renderMessagePage(w, "Email Verified", "Your email has been verified. You can now log in.")
 }
 
-func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Request, user *models.User) {
+func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Request, user *models.User, authProvider string) {
 	session := models.Session{
-		UserID:    user.ID,
-		Username:  user.Email,
-		Role:      user.Role,
-		ExpiresAt: time.Now().Add(24 * time.Hour),
+		UserID:       user.ID,
+		Username:     user.Email,
+		Role:         user.Role,
+		AuthProvider: authProvider,
+		ExpiresAt:    time.Now().Add(24 * time.Hour),
 	}
 	sessionID, err := h.Store.CreateSession(r.Context(), session)
 	if err != nil {
@@ -327,38 +314,11 @@ func (h *Handlers) GoogleLoginHandler(w http.ResponseWriter, r *http.Request) {
 	})
 
 	url := h.GoogleOAuthConfig.AuthCodeURL(state, oauth2.SetAuthURLParam("prompt", "select_account"))
-	slog.Debug("Redirecting to Google Auth", "url", h.sanitize(url)) // #nosec G706
+	slog.Debug("Redirecting to Google Auth")
 	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
 }
 
-// AppleLoginHandler initiates the Apple OAuth2 login flow.
-func (h *Handlers) AppleLoginHandler(w http.ResponseWriter, r *http.Request) {
-	if h.AppleOAuthConfig == nil {
-		http.Error(w, "Apple Sign-in not configured", http.StatusNotImplemented)
-		return
-	}
-	state := uuid.New().String()
-
-	// Store state in a cookie
-	http.SetCookie(w, &http.Cookie{
-		Name:     "oauth_state",
-		Value:    state,
-		Path:     "/",
-		MaxAge:   300,
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	url := h.AppleOAuthConfig.AuthCodeURL(state)
-	http.Redirect(w, r, url, http.StatusTemporaryRedirect)
-}
-
-// AppleCallbackHandler handles the callback from Apple OAuth2.
-func (h *Handlers) AppleCallbackHandler(w http.ResponseWriter, _ *http.Request) {
-	// Simplified Apple Callback for now
-	http.Error(w, "Apple Callback not fully implemented", http.StatusNotImplemented)
-}
+// Apple Sign-in stubs were removed in favour of Google OAuth and email/password auth.
 
 // ForgotPasswordHandler handles password reset requests.
 func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request) {
@@ -384,7 +344,7 @@ func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	user, err := h.Store.GetUserByEmail(ctx, email)
 	if err != nil {
-		slog.Error("Error getting user by email", "error", err, "email", h.sanitize(email)) // #nosec G706
+		slog.Error("Error getting user by email", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -398,12 +358,12 @@ func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request)
 			"reset_token_expires_at": expiresAt,
 		})
 		if err != nil {
-			slog.Error("Error updating user reset token", "error", err, "email", h.sanitize(email)) // #nosec G706
+			slog.Error("Error updating user reset token", "error", err, "userID", h.sanitize(user.ID)) // #nosec G706
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 
-		slog.Info("PASSWORD RESET REQUESTED", "email", h.sanitize(email), "resetToken", h.sanitize(resetToken)) // #nosec G706
+		slog.Info("Password reset requested", "userID", h.sanitize(user.ID)) // #nosec G706
 	}
 
 	h.renderMessagePage(w, "Reset Email Sent", "If an account exists with that email, a password reset link has been sent.")
@@ -440,7 +400,7 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 
 	user, err := h.Store.GetUserByResetToken(ctx, token)
 	if err != nil {
-		slog.Error("Error getting user by reset token", "error", err, "token", h.sanitize(token)) // #nosec G706
+		slog.Error("Error getting user by reset token", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
@@ -479,12 +439,12 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 		"reset_token_expires_at": time.Time{},
 	})
 	if err != nil {
-		slog.Error("Error updating user password", "error", err, "email", h.sanitize(user.Email)) // #nosec G706
+		slog.Error("Error updating user password", "error", err, "userID", h.sanitize(user.ID)) // #nosec G706
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
 
-	slog.Info("PASSWORD RESET SUCCESSFUL", "email", h.sanitize(user.Email)) // #nosec G706
+	slog.Info("Password reset successful", "userID", h.sanitize(user.ID)) // #nosec G706
 
 	h.renderMessagePage(w, "Password Reset Successful", "Your password has been reset. You can now log in with your new password.")
 }
@@ -539,11 +499,7 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 	// Verify state to prevent CSRF
 	cookie, err := r.Cookie("oauth_state")
 	if err != nil || cookie == nil || cookie.Value == "" || cookie.Value != state {
-		expected := ""
-		if cookie != nil {
-			expected = cookie.Value
-		}
-		slog.Warn("Invalid OAuth state", "expected", h.sanitize(expected), "actual", h.sanitize(state)) // #nosec G706
+		slog.Warn("Invalid OAuth state", "hasCookie", cookie != nil && cookie.Value != "", "hasState", state != "")
 		http.Error(w, "Invalid state parameter", http.StatusUnauthorized)
 		return
 	}
@@ -588,7 +544,7 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 
 	existingUser, err := h.Store.GetUserByEmail(ctx, userInfo.Email)
 	if err != nil {
-		slog.Error("Failed to query user", "error", err, "email", h.sanitize(userInfo.Email)) // #nosec G706
+		slog.Error("Failed to query user", "error", err)
 		http.Error(w, "Database error", http.StatusInternalServerError)
 		return
 	}
@@ -605,7 +561,7 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 
 		_, err = h.Store.CreateUser(ctx, user)
 		if err != nil {
-			slog.Error("Failed to create user", "error", err, "email", h.sanitize(userInfo.Email)) // #nosec G706
+			slog.Error("Failed to create user", "error", err)
 			http.Error(w, "Failed to create user", http.StatusInternalServerError)
 			return
 		}
@@ -619,5 +575,5 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	h.createSessionAndRedirect(w, r, existingUser)
+	h.createSessionAndRedirect(w, r, existingUser, "google")
 }

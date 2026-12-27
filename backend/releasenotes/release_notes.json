@@ -1,0 +1,16 @@
+[
+  {
+    "version": "0.6.0",
+    "date": "2026-12-27",
+    "category": "Security",
+    "title": "Stronger input and upload protections",
+    "description": "Hardened swarm reporting, map popups, media validation, and account security."
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-12-27",
+    "category": "Platform",
+    "title": "Release notes and About page",
+    "description": "Added an About page showing release highlights grouped by month alongside the running version."
+  }
+]

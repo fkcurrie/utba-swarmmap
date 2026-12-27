@@ -5,8 +5,10 @@ package handlers
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -38,13 +40,13 @@ func (h *Handlers) SecurityHeaders(next http.Handler) http.Handler {
 		}
 
 		csp := "default-src 'self'; " +
-			"script-src 'self' 'unsafe-inline' blob: https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
-			"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
-			"font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
-			"img-src 'self' data: blob: https://api.mapbox.com https://*.mapbox.com https://*.tiles.mapbox.com https://*.googleapis.com https://*.gstatic.com" + assetsURL + "; " +
-			"connect-src 'self' https://nominatim.openstreetmap.org https://api.mapbox.com https://*.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com" + assetsURL + "; " +
-			"worker-src 'self' blob: https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
-			"child-src 'self' blob: https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
+			"script-src 'self' 'unsafe-inline' blob: https://unpkg.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
+			"style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://cdnjs.cloudflare.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
+			"font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com https://tiles.openfreemap.org https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
+			"img-src 'self' data: blob: https://tiles.openfreemap.org https://api.mapbox.com https://*.mapbox.com https://*.tiles.mapbox.com https://*.googleapis.com https://*.gstatic.com" + assetsURL + "; " +
+			"connect-src 'self' https://tiles.openfreemap.org https://api.geoapify.com https://nominatim.openstreetmap.org https://api.mapbox.com https://*.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com" + assetsURL + "; " +
+			"worker-src 'self' blob: https://unpkg.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
+			"child-src 'self' blob: https://unpkg.com https://api.mapbox.com https://*.mapbox.com" + assetsURL + "; " +
 			"media-src 'self' https://*.googleapis.com" + assetsURL + "; " +
 			"frame-ancestors 'none';"
 
@@ -171,4 +173,58 @@ func (h *Handlers) getSession(r *http.Request) *models.Session {
 	}
 
 	return session
+}
+
+type rateLimitEntry struct {
+	count   int
+	resetAt time.Time
+}
+
+// NewRateLimitMiddleware returns a fixed-window per-IP rate limiter middleware.
+func NewRateLimitMiddleware(maxReqs int, window time.Duration) func(http.Handler) http.Handler {
+	var mu sync.Mutex
+	buckets := make(map[string]rateLimitEntry)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip := clientIP(r)
+			now := time.Now()
+
+			mu.Lock()
+			if len(buckets) > 1024 {
+				for k, v := range buckets {
+					if now.After(v.resetAt) {
+						delete(buckets, k)
+					}
+				}
+			}
+			entry, exists := buckets[ip]
+			if !exists || now.After(entry.resetAt) {
+				entry = rateLimitEntry{count: 0, resetAt: now.Add(window)}
+			}
+			if entry.count >= maxReqs {
+				mu.Unlock()
+				http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+				return
+			}
+			entry.count++
+			buckets[ip] = entry
+			mu.Unlock()
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if idx := strings.IndexByte(xff, ','); idx >= 0 {
+			return strings.TrimSpace(xff[:idx])
+		}
+		return strings.TrimSpace(xff)
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }

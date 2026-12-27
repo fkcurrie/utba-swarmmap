@@ -15,10 +15,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Copy Static Assets for Backend Build
         run: cp -r frontend/static backend/static
@@ -37,7 +37,7 @@ jobs:
           echo "Waiting for backend service to start..."
           MAX_ATTEMPTS=60
           ATTEMPT=0
-          until curl -s http://localhost:8085 | grep "UTBA Swarm Map" > /dev/null; do
+          until curl -s http://localhost:8085 | grep -E "SwarmMap|UTBA Swarm Map" > /dev/null; do
             ATTEMPT=$((ATTEMPT+1))
             if [ $ATTEMPT -ge $MAX_ATTEMPTS ]; then
               echo "Backend failed to start in time or returned unexpected content."

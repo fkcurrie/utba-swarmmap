@@ -19,6 +19,7 @@ import (
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
+	"github.com/fkcurrie/utba-swarmmap/store"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -137,6 +138,11 @@ func (m *MockStore) CreateSwarm(_ context.Context, swarm models.SwarmReport) err
 	if m.ReturnError {
 		return http.ErrHandlerTimeout
 	}
+	for _, existing := range m.Swarms {
+		if existing.ID == swarm.ID {
+			return store.ErrAlreadyExists
+		}
+	}
 	m.Swarms = append(m.Swarms, swarm)
 	return nil
 }
@@ -165,6 +171,33 @@ func (m *MockStore) DeleteUser(_ context.Context, userID string) error {
 		}
 	}
 	return nil // User not found
+}
+
+func (m *MockStore) MutateSwarm(_ context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error {
+	if m.ReturnError {
+		return http.ErrHandlerTimeout
+	}
+	for i := range m.Swarms {
+		if m.Swarms[i].ID == swarmID {
+			current := m.Swarms[i]
+			updates, err := fn(&current)
+			if err != nil {
+				return err
+			}
+			for _, update := range updates {
+				switch update.Path {
+				case "status":
+					m.Swarms[i].Status = update.Value.(string)
+				case "assignedCollectorID":
+					m.Swarms[i].AssignedCollectorID = update.Value.(string)
+				case "assignedCollectorEmail":
+					m.Swarms[i].AssignedCollectorEmail = update.Value.(string)
+				}
+			}
+			return nil
+		}
+	}
+	return store.ErrNotFound
 }
 
 func (m *MockStore) UpdateSwarm(_ context.Context, swarmID string, updates []firestore.Update) error {
@@ -387,11 +420,12 @@ func TestGetSwarmsHandler_ReporterSession(t *testing.T) {
 		SwarmService: service.NewSwarmService(mockStore),
 	}
 
-	// Request WITH sessionId
+	// Request WITH matching reporter_session cookie
 	req, err := http.NewRequest("GET", "/get_swarms?sessionId=reporter-123", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.AddCookie(&http.Cookie{Name: "reporter_session", Value: "reporter-123"})
 
 	rr := httptest.NewRecorder()
 	handler := http.HandlerFunc(h.GetSwarmsHandler)
@@ -414,6 +448,46 @@ func TestGetSwarmsHandler_ReporterSession(t *testing.T) {
 
 	if returnedSwarms[0].ID != "1" {
 		t.Errorf("reporter request returned wrong swarm: got %s want 1", returnedSwarms[0].ID)
+	}
+}
+
+func TestGetSwarmsHandler_BlocksUnauthorisedSessionEnumeration(t *testing.T) {
+	mockStore := &MockStore{
+		Swarms: []models.SwarmReport{
+			{ID: "1", Description: "Other Swarm", ReporterSessionID: "victim-session", ReportedTimestamp: time.Now()},
+			{ID: "2", Description: "Null Swarm", ReporterSessionID: "null", ReportedTimestamp: time.Now()},
+		},
+	}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+	}
+
+	for _, tc := range []struct {
+		name   string
+		query  string
+		cookie string
+	}{
+		{"no cookie", "/get_swarms?sessionId=victim-session", ""},
+		{"mismatched cookie", "/get_swarms?sessionId=victim-session", "attacker-session"},
+		{"literal null cookie", "/get_swarms?sessionId=null", "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.query, nil)
+			if tc.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: "reporter_session", Value: tc.cookie})
+			}
+			rr := httptest.NewRecorder()
+			h.GetSwarmsHandler(rr, req)
+
+			var got []models.SwarmReport
+			if err := json.NewDecoder(rr.Body).Decode(&got); err != nil {
+				t.Fatalf("decode failed: %v", err)
+			}
+			if len(got) != 0 {
+				t.Errorf("%s: expected 0 swarms, got %d", tc.name, len(got))
+			}
+		})
 	}
 }
 
@@ -678,7 +752,7 @@ func TestPrepareSwarmHandler_VideoRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := part.Write([]byte("dummy video data")); err != nil {
+	if _, err := part.Write([]byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm', 0x00, 0x00, 0x02, 0x00, 'i', 's', 'o', 'm', 'm', 'p', '4', '1'}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
@@ -728,7 +802,7 @@ func TestPrepareSwarmHandler_QuicktimeVideoRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := part.Write([]byte("dummy mov data")); err != nil {
+	if _, err := part.Write([]byte{0x00, 0x00, 0x00, 0x14, 'f', 't', 'y', 'p', 'q', 't', ' ', ' ', 0x00, 0x00, 0x00, 0x00, 'q', 't', ' ', ' '}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
@@ -761,7 +835,7 @@ func TestConfirmSwarmHandler_ValidRequest(t *testing.T) {
 	// Create a multipart form request
 	body := new(bytes.Buffer)
 	writer := multipart.NewWriter(body)
-	if err := writer.WriteField("referenceID", "test-swarm-id"); err != nil {
+	if err := writer.WriteField("referenceID", "11111111-1111-4111-8111-111111111111"); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.WriteField("description", "A test swarm"); err != nil {
@@ -808,16 +882,17 @@ func TestConfirmSwarmHandler_URLEncoded(t *testing.T) {
 	h := &Handlers{
 		Store:        mockStore,
 		SwarmService: service.NewSwarmService(mockStore),
+		BucketName:   "test-bucket",
 	}
 
 	// Create a URL encoded request (like the frontend does)
 	form := url.Values{}
-	form.Set("referenceID", "test-swarm-id")
+	form.Set("referenceID", "22222222-2222-4222-8222-222222222222")
 	form.Set("description", "A test swarm")
 	form.Set("latitude", "43.6532")
 	form.Set("longitude", "-79.3832")
 	form.Set("intersection", "Yonge & Bloor")
-	form.Add("mediaURLs", "https://storage.googleapis.com/test-bucket/test-swarm-id/test.jpg")
+	form.Add("mediaURLs", "https://storage.googleapis.com/test-bucket/22222222-2222-4222-8222-222222222222/test.jpg")
 
 	req, err := http.NewRequest("POST", "/confirm_swarm", strings.NewReader(form.Encode()))
 	if err != nil {
@@ -835,6 +910,153 @@ func TestConfirmSwarmHandler_URLEncoded(t *testing.T) {
 	}
 }
 
+func TestConfirmSwarmHandler_InvalidReferenceID(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ref  string
+	}{
+		{"not a uuid", "not-a-valid-uuid"},
+		{"uppercase uuid", "33333333-3333-4333-8333-33333333333A"},
+		{"braced uuid", "{33333333-3333-4333-8333-333333333333}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mockStore := &MockStore{}
+			h := &Handlers{
+				Store:        mockStore,
+				SwarmService: service.NewSwarmService(mockStore),
+			}
+
+			form := url.Values{}
+			form.Set("referenceID", tc.ref)
+			form.Set("description", "A test swarm")
+			form.Set("latitude", "43.6532")
+			form.Set("longitude", "-79.3832")
+			form.Set("intersection", "Yonge & Bloor")
+
+			req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+			rr := httptest.NewRecorder()
+			h.ConfirmSwarmHandler(rr, req)
+
+			if rr.Code != http.StatusBadRequest {
+				t.Errorf("%s: expected 400 Bad Request, got %d: %s", tc.name, rr.Code, rr.Body.String())
+			}
+		})
+	}
+}
+
+func TestConfirmSwarmHandler_RejectsSpoofedUpload(t *testing.T) {
+	mockStore := &MockStore{}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+		BucketName:   "test-bucket",
+	}
+
+	body := new(bytes.Buffer)
+	writer := multipart.NewWriter(body)
+	_ = writer.WriteField("referenceID", "44444444-4444-4444-8444-444444444444")
+	_ = writer.WriteField("description", "A test swarm")
+	_ = writer.WriteField("latitude", "43.6532")
+	_ = writer.WriteField("longitude", "-79.3832")
+	_ = writer.WriteField("intersection", "Yonge & Bloor")
+	part, err := writer.CreateFormFile("media", "spoof.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte("<html><script>alert(1)</script></html>")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rr := httptest.NewRecorder()
+	h.ConfirmSwarmHandler(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 Bad Request for spoofed upload, got %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestConfirmSwarmHandler_RejectsInvalidMediaURLs(t *testing.T) {
+	swarmID := "55555555-5555-4555-8555-555555555555"
+	cases := []struct {
+		name string
+		url  string
+	}{
+		{"evil host", "https://evil.example.com/test-bucket/" + swarmID + "/a.jpg"},
+		{"wrong bucket", "https://storage.googleapis.com/other-bucket/" + swarmID + "/a.jpg"},
+		{"wrong swarmID", "https://storage.googleapis.com/test-bucket/other-id/a.jpg"},
+		{"path traversal", "https://storage.googleapis.com/test-bucket/" + swarmID + "/../other/a.jpg"},
+		{"backslash path", "https://storage.googleapis.com/test-bucket/" + swarmID + "/a\\b.jpg"},
+		{"query string", "https://storage.googleapis.com/test-bucket/" + swarmID + "/a.jpg?foo=bar"},
+		{"javascript scheme", "javascript:alert(1)"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mockStore := &MockStore{}
+			h := &Handlers{
+				Store:        mockStore,
+				SwarmService: service.NewSwarmService(mockStore),
+				BucketName:   "test-bucket",
+			}
+			form := url.Values{}
+			form.Set("referenceID", swarmID)
+			form.Set("description", "A test swarm")
+			form.Set("latitude", "43.6532")
+			form.Set("longitude", "-79.3832")
+			form.Set("intersection", "Yonge & Bloor")
+			form.Add("mediaURLs", tc.url)
+
+			req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rr := httptest.NewRecorder()
+			h.ConfirmSwarmHandler(rr, req)
+
+			if rr.Code != http.StatusBadRequest {
+				t.Errorf("%s: expected 400 Bad Request, got %d: %s", tc.name, rr.Code, rr.Body.String())
+			}
+		})
+	}
+}
+
+func TestConfirmSwarmHandler_DuplicateReferenceID(t *testing.T) {
+	existingID := "33333333-3333-4333-8333-333333333333"
+	mockStore := &MockStore{
+		Swarms: []models.SwarmReport{
+			{ID: existingID, Status: "Claimed", AssignedCollectorID: "collector-1"},
+		},
+	}
+	h := &Handlers{
+		Store:        mockStore,
+		SwarmService: service.NewSwarmService(mockStore),
+	}
+
+	form := url.Values{}
+	form.Set("referenceID", existingID)
+	form.Set("description", "Overwrite attempt")
+	form.Set("latitude", "43.6532")
+	form.Set("longitude", "-79.3832")
+	form.Set("intersection", "Yonge & Bloor")
+
+	req := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	rr := httptest.NewRecorder()
+	h.ConfirmSwarmHandler(rr, req)
+
+	if rr.Code != http.StatusConflict {
+		t.Errorf("expected 409 Conflict for duplicate referenceID, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if mockStore.Swarms[0].Status != "Claimed" || mockStore.Swarms[0].AssignedCollectorID != "collector-1" {
+		t.Errorf("existing swarm was unexpectedly modified: %+v", mockStore.Swarms[0])
+	}
+}
 func TestSwarmListHandler_Unauthenticated(t *testing.T) {
 	mockStore := &MockStore{}
 	h := &Handlers{
@@ -1083,7 +1305,7 @@ func TestPromoteUserHandler(t *testing.T) {
 func TestUpdateSwarmStatusHandler(t *testing.T) {
 	mockStore := &MockStore{
 		Swarms: []models.SwarmReport{
-			{ID: "test-swarm-id", Status: "Reported"},
+			{ID: "test-swarm-id", Status: "Claimed", AssignedCollectorID: "test-user"},
 		},
 		Sessions: map[string]models.Session{
 			"test-session-id": {UserID: "test-user", Role: "collector", ExpiresAt: time.Now().Add(1 * time.Hour)},
@@ -1119,7 +1341,7 @@ func TestUpdateSwarmStatusHandler(t *testing.T) {
 func TestAssignSwarmHandler(t *testing.T) {
 	mockStore := &MockStore{
 		Swarms: []models.SwarmReport{
-			{ID: "test-swarm-id"},
+			{ID: "test-swarm-id", Status: "Reported"},
 		},
 		Sessions: map[string]models.Session{
 			"test-session-id": {UserID: "test-user", Username: "test@example.com", Role: "collector", ExpiresAt: time.Now().Add(1 * time.Hour)},

@@ -42,9 +42,6 @@
                         <a href="/auth/google" class="btn btn-outline-light border text-dark py-2 small shadow-sm" aria-label="Sign in with Google">
                             <i class="fa-brands fa-google me-2 text-danger"></i> Google
                         </a>
-                        <a href="/auth/apple" class="btn btn-outline-light border text-dark py-2 small shadow-sm" aria-label="Sign in with Apple">
-                            <i class="fa-brands fa-apple me-2"></i> Apple
-                        </a>
                     </div>
                     
                     <div class="text-center mt-5">
@@ -54,7 +51,7 @@
             </div>
             
             <div class="text-center mt-4">
-                <small class="text-muted opacity-50">UTBA Swarm Map v{{.Version}}</small>
+                <small class="text-muted opacity-50">{{if .Site}}{{.Site.AppName}}{{else}}SwarmMap{{end}} v{{.Version}}</small>
             </div>
         </div>
     </div>

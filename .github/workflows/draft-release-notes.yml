@@ -1,0 +1,55 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Draft Release Notes (gemini-4-neon)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Release PR number to update (optional)'
+        required: false
+        type: string
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  draft-notes:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'draft-release-notes' &&
+       startsWith(github.event.pull_request.head.ref, 'release-please--'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Collect commit subjects since last tag
+        id: commits
+        run: |
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -n "$LAST_TAG" ]; then
+            LOG=$(git log "${LAST_TAG}..HEAD" --no-merges --pretty=format:"%s")
+          else
+            LOG=$(git log -n 30 --no-merges --pretty=format:"%s")
+          fi
+          {
+            echo 'subjects<<EOF'
+            echo "$LOG"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Note manual review requirement
+        run: |
+          echo "Commit subjects collected for gemini-4-neon release-notes.json drafting:"
+          echo "Configure GEMINI_PROJECT_ID (gca-gke-2025) and Workload Identity Federation"
+          echo "to invoke Vertex AI gemini-4-neon (location: global) and commit"
+          echo "backend/releasenotes/release_notes.json for human review."
+          echo "Always filter internal chores and sensitive security details before merging."

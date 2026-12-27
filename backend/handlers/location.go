@@ -31,7 +31,7 @@ func (s *NominatimLocationService) GetNearestIntersection(ctx context.Context, l
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "utba-swarmmap (fkcurrie/utba-swarmmap)")
+	req.Header.Set("User-Agent", "swarmmap")
 
 	resp, err := s.Client.Do(req)
 	if err != nil {

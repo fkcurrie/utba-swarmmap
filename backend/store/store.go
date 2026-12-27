@@ -3,11 +3,12 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type Storer interface {
 	UpdateUserFields(ctx context.Context, userID string, fields map[string]interface{}) error
 	DeleteSwarm(ctx context.Context, swarmID string) error
 	UpdateSwarm(ctx context.Context, swarmID string, updates []firestore.Update) error
+	MutateSwarm(ctx context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error
 	GetAllUsers(ctx context.Context) ([]models.User, error)
 	TrackVisit(ctx context.Context, visitorID string) error
 	GetVisitCounts(ctx context.Context, days int) (map[string]int, error)
@@ -252,10 +254,16 @@ func (s *Store) DeleteSession(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// CreateSwarm creates a new swarm report in Firestore.
+// ErrAlreadyExists is returned when creating a document whose ID already exists.
+var ErrAlreadyExists = errors.New("document already exists")
+
+// CreateSwarm creates a new swarm report in Firestore without overwriting existing reports.
 func (s *Store) CreateSwarm(ctx context.Context, swarm models.SwarmReport) error {
-	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarm.ID).Set(ctx, swarm)
+	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarm.ID).Create(ctx, swarm)
 	if err != nil {
+		if status.Code(err) == codes.AlreadyExists {
+			return fmt.Errorf("failed to create swarm: %w", ErrAlreadyExists)
+		}
 		return fmt.Errorf("failed to create swarm: %w", err)
 	}
 	return nil
@@ -304,6 +312,9 @@ func (s *Store) DeleteSwarm(ctx context.Context, swarmID string) error {
 	return nil
 }
 
+// ErrNotFound is returned when a requested Firestore document does not exist.
+var ErrNotFound = errors.New("document not found")
+
 // UpdateSwarm updates a swarm report in Firestore.
 func (s *Store) UpdateSwarm(ctx context.Context, swarmID string, updates []firestore.Update) error {
 	_, err := s.FirestoreClient.Collection(reportsCollection).Doc(swarmID).Update(ctx, updates)
@@ -311,6 +322,38 @@ func (s *Store) UpdateSwarm(ctx context.Context, swarmID string, updates []fires
 		return fmt.Errorf("failed to update swarm: %w", err)
 	}
 	return nil
+}
+
+// MutateSwarm atomically reads a swarm document inside a Firestore transaction,
+// passes it to fn to validate and compute updates, and writes the updates.
+func (s *Store) MutateSwarm(ctx context.Context, swarmID string, fn func(current *models.SwarmReport) ([]firestore.Update, error)) error {
+	docRef := s.FirestoreClient.Collection(reportsCollection).Doc(swarmID)
+	return s.FirestoreClient.RunTransaction(ctx, func(_ context.Context, tx Transaction) error {
+		snap, err := tx.Get(docRef)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				return ErrNotFound
+			}
+			return fmt.Errorf("failed to fetch swarm: %w", err)
+		}
+		if snap == nil || !snap.Exists() {
+			return ErrNotFound
+		}
+		var current models.SwarmReport
+		if err := snap.DataTo(&current); err != nil {
+			return fmt.Errorf("failed to decode swarm: %w", err)
+		}
+		current.ID = snap.ID()
+
+		updates, err := fn(&current)
+		if err != nil {
+			return err
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		return tx.Update(docRef, updates)
+	})
 }
 
 // GetAllUsers retrieves all users from Firestore.
@@ -385,46 +428,29 @@ func (s *Store) GetSwarmsBySessionID(ctx context.Context, sessionID string) ([]m
 	return reports, nil
 }
 
-// UploadToGCS uploads a file to Google Cloud Storage.
+// UploadToGCS uploads a validated media file to Google Cloud Storage.
 func (s *Store) UploadToGCS(ctx context.Context, swarmID string, file io.Reader, filename string) (string, error) {
-	ext := filepath.Ext(filename)
+	header := make([]byte, 512)
+	n, err := io.ReadFull(file, header)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return "", fmt.Errorf("failed to inspect file header: %w", err)
+	}
+	contentType, ext, err := ValidateMediaHeader(filename, header[:n])
+	if err != nil {
+		return "", err
+	}
+
 	uniqueFilename := fmt.Sprintf("%s/%s%s", swarmID, uuid.New().String(), ext)
 	slog.Info("Uploading file to GCS", "filename", strings.ReplaceAll(strings.ReplaceAll(filename, "\n", ""), "\r", ""), "uniqueFilename", strings.ReplaceAll(strings.ReplaceAll(uniqueFilename, "\n", ""), "\r", "")) // #nosec G706
 
 	obj := s.StorageClient.Bucket(s.BucketName).Object(uniqueFilename)
 	writer := obj.NewWriter(ctx)
-
-	// Set content type
-	switch ext {
-	case ".jpg", ".jpeg":
-		writer.SetContentType("image/jpeg")
-	case ".png":
-		writer.SetContentType("image/png")
-	case ".gif":
-		writer.SetContentType("image/gif")
-	case ".mp4":
-		writer.SetContentType("video/mp4")
-	case ".webm":
-		writer.SetContentType("video/webm")
-	case ".mov":
-		writer.SetContentType("video/quicktime")
-	case ".avi":
-		writer.SetContentType("video/x-msvideo")
-	case ".mpeg", ".mpg":
-		writer.SetContentType("video/mpeg")
-	case ".ogv":
-		writer.SetContentType("video/ogg")
-	case ".ts":
-		writer.SetContentType("video/mp2t")
-	case ".3gp":
-		writer.SetContentType("video/3gpp")
-	default:
-		writer.SetContentType("application/octet-stream")
-	}
-
+	writer.SetContentType(contentType)
+	// Note: omit SetACL when migrating to Uniform Bucket-Level Access (UBLA) regional buckets in Phase 2.
 	writer.SetACL([]storage.ACLRule{{Entity: storage.AllUsers, Role: storage.RoleReader}})
 
-	if _, err := io.Copy(writer, file); err != nil {
+	reader := io.MultiReader(bytes.NewReader(header[:n]), file)
+	if _, err := io.Copy(writer, reader); err != nil {
 		return "", fmt.Errorf("failed to copy file data: %w", err)
 	}
 	if err := writer.Close(); err != nil {

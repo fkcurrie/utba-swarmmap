@@ -3,10 +3,8 @@
 package handlers
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -97,85 +95,13 @@ func (h *Handlers) AdminHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	allUsers, err := h.Store.GetAllUsers(ctx)
-	if err != nil {
-		slog.Error("Error checking for existing users during bootstrap", "error", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-		return
+// BootstrapHandler was removed in favour of Google OAuth-only PLATFORM_ADMIN_EMAILS (/platform).
+
+func adminRedirectTarget(session *models.Session) string {
+	if session != nil && session.Role == "site_admin" {
+		return "/admin"
 	}
-
-	// Safety check: Disable bootstrap if at least one site_admin exists
-	for _, user := range allUsers {
-		if user.Role == "site_admin" {
-			slog.Warn("Bootstrap attempted but site_admin already exists", "adminEmail", h.sanitize(user.Email))
-			http.Error(w, "Bootstrap is disabled because an administrator already exists.", http.StatusForbidden)
-			return
-		}
-	}
-
-	if r.Method == http.MethodGet {
-		err := h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
-			"Title":             "Bootstrap Admin",
-			"Version":           h.Version,
-			"BuildDate":         h.BuildDate,
-			"FrontendAssetsURL": h.FrontendAssetsURL,
-		})
-		if err != nil {
-			slog.Error("Error rendering bootstrap page", "error", err)
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	// Handle POST
-	r.Body = http.MaxBytesReader(w, r.Body, 1024*1024) // Limit body to 1MB
-	name := r.FormValue("name")
-	email := r.FormValue("email")
-
-	if name == "" || email == "" {
-		err := h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
-			"Title":             "Bootstrap Admin",
-			"Version":           h.Version,
-			"BuildDate":         h.BuildDate,
-			"Error":             "Name and Email are required",
-			"FrontendAssetsURL": h.FrontendAssetsURL,
-		})
-		if err != nil {
-			slog.Error("Error rendering bootstrap page with error", "error", err)
-		}
-		return
-	}
-
-	newUser := models.User{
-		Email:         email,
-		Name:          name,
-		Role:          "site_admin",
-		Status:        "approved",
-		EmailVerified: true,
-		CreatedAt:     time.Now(),
-	}
-
-	_, err = h.Store.CreateUser(ctx, newUser)
-	if err != nil {
-		slog.Error("Failed to create bootstrap admin", "error", err, "email", h.sanitize(email)) // #nosec G706
-		http.Error(w, "Failed to create admin user", http.StatusInternalServerError)
-		return
-	}
-
-	slog.Info("INITIAL ADMIN BOOTSTRAPPED", "name", h.sanitize(name), "email", h.sanitize(email)) // #nosec G706
-
-	err = h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
-		"Title":             "Bootstrap Admin",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"Success":           fmt.Sprintf("Administrator %s (%s) has been created successfully.", name, email),
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
-	if err != nil {
-		slog.Error("Error rendering bootstrap page with success", "error", err)
-	}
+	return "/collector_admin"
 }
 
 func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
@@ -184,10 +110,38 @@ func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // Limit body to 1MB
 	userID := r.FormValue("userID")
 	if userID == "" {
 		http.Error(w, "User ID required", http.StatusBadRequest)
+		return
+	}
+
+	allUsers, err := h.Store.GetAllUsers(r.Context())
+	if err != nil {
+		slog.Error("Failed to retrieve users before approve", "error", err)
+		http.Error(w, "Failed to retrieve users", http.StatusInternalServerError)
+		return
+	}
+	var target *models.User
+	for i := range allUsers {
+		if allUsers[i].ID == userID {
+			target = &allUsers[i]
+			break
+		}
+	}
+	if target == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+	if session.Role != "site_admin" && (target.Status != "pending" || target.Role != "collector") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 
@@ -200,12 +154,18 @@ func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectTarget(session), http.StatusSeeOther)
 }
 
 func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
+	if !ok || session == nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -216,13 +176,39 @@ func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allUsers, err := h.Store.GetAllUsers(r.Context())
+	if err != nil {
+		slog.Error("Failed to retrieve users before reject", "error", err)
+		http.Error(w, "Failed to retrieve users", http.StatusInternalServerError)
+		return
+	}
+	var target *models.User
+	for i := range allUsers {
+		if allUsers[i].ID == userID {
+			target = &allUsers[i]
+			break
+		}
+	}
+	if target == nil {
+		http.Error(w, "User not found", http.StatusNotFound)
+		return
+	}
+	if target.Role == "site_admin" {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if session.Role != "site_admin" && (target.Status != "pending" || target.Role != "collector") {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+
 	if err := h.Store.DeleteUser(r.Context(), userID); err != nil {
 		slog.Error("Failed to reject user", "error", err, "userID", h.sanitize(userID)) // #nosec G706
 		http.Error(w, "Failed to reject user", http.StatusInternalServerError)
 		return
 	}
 
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminRedirectTarget(session), http.StatusSeeOther)
 }
 
 func (h *Handlers) DeleteSwarmHandler(w http.ResponseWriter, r *http.Request) {
