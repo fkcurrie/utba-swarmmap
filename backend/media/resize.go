@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/gif"
+	_ "image/gif" // Register GIF decoder for image.Decode.
 	"image/jpeg"
-	_ "image/png"
+	_ "image/png" // Register PNG decoder for image.Decode.
 	"io"
 	"strings"
 )
