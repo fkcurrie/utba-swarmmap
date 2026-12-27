@@ -93,11 +93,13 @@ jobs:
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
 
       - name: Build and Push Frontend
+        env:
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/frontend"
-          docker build -t "$IMAGE_NAME:${{ github.sha }}" ./frontend
-          docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:${{ github.sha }}"
+          docker build -t "$IMAGE_NAME:$COMMIT_SHA" ./frontend
+          docker tag "$IMAGE_NAME:$COMMIT_SHA" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$COMMIT_SHA"
           docker push "$IMAGE_NAME:latest"
 
       - name: Deploy Frontend to Cloud Run
@@ -123,17 +125,20 @@ jobs:
           echo "url=$URL" >> $GITHUB_OUTPUT
 
       - name: Build and Push Backend
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           IMAGE_NAME="${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/${{ env.REPO }}/backend"
           SHORT_SHA=$(git rev-parse --short HEAD)
           BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-          VERSION="${{ github.ref_name }}-$SHORT_SHA"
+          VERSION="$REF_NAME-$SHORT_SHA"
           docker build \
             --build-arg BUILD_VERSION="$VERSION" \
             --build-arg BUILD_DATE="$BUILD_DATE" \
-            -t "$IMAGE_NAME:${{ github.sha }}" ./backend
-          docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE_NAME:latest"
-          docker push "$IMAGE_NAME:${{ github.sha }}"
+            -t "$IMAGE_NAME:$COMMIT_SHA" ./backend
+          docker tag "$IMAGE_NAME:$COMMIT_SHA" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$COMMIT_SHA"
           docker push "$IMAGE_NAME:latest"
 
       - name: Deploy Backend to Cloud Run
@@ -187,14 +192,16 @@ jobs:
         if: failure() && (steps.validation.outcome == 'failure' || steps.health-check.outcome == 'failure')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COMMIT_SHA: ${{ github.sha }}
+          DEPLOY_URL: ${{ steps.deploy-backend.outputs.url }}
         run: |
           chmod +x scripts/handle-deployment-failure.sh
           ./scripts/handle-deployment-failure.sh \
             "${{ env.SERVICE }}" \
             "${{ env.FRONTEND_SERVICE }}" \
             "${{ env.REGION }}" \
-            "${{ steps.deploy-backend.outputs.url }}" \
-            "${{ github.sha }}"
+            "$DEPLOY_URL" \
+            "$COMMIT_SHA"
 
       - name: Upload Test Results
         if: always()
