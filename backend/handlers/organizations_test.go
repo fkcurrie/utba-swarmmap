@@ -88,7 +88,7 @@ func TestOrgSlugRedirectAndRoutePreview(t *testing.T) {
 	}
 
 	rr := httptest.NewRecorder()
-	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/route_preview?lat=51.5074&lng=-0.1278", nil))
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/route_preview?lat=51.5074&lng=-0.1278&includeTest=true", nil))
 	if rr.Code != http.StatusOK {
 		t.Fatalf("route_preview returned %d", rr.Code)
 	}
@@ -98,6 +98,29 @@ func TestOrgSlugRedirectAndRoutePreview(t *testing.T) {
 	}
 	if res.DataRegion != "eur" || len(res.MatchedOrgIDs) != 1 || res.MatchedOrgIDs[0] != "org-test-eur-london" {
 		t.Errorf("unexpected route_preview result: %+v", res)
+	}
+
+	// Default public route_preview excludes IsTest clubs.
+	rrPub := httptest.NewRecorder()
+	mux.ServeHTTP(rrPub, httptest.NewRequest(http.MethodGet, "/api/route_preview?lat=51.5074&lng=-0.1278", nil))
+	var resPub orgs.RoutingResult
+	if err := json.NewDecoder(rrPub.Body).Decode(&resPub); err != nil {
+		t.Fatal(err)
+	}
+	if !resPub.Uncovered || len(resPub.MatchedOrgIDs) != 0 {
+		t.Errorf("expected test club to be hidden from default route_preview, got %+v", resPub)
+	}
+
+	// Public GET /api/organizations excludes IsTest clubs.
+	mux.HandleFunc("GET /api/organizations", h.ListOrganizationsHandler)
+	rrList := httptest.NewRecorder()
+	mux.ServeHTTP(rrList, httptest.NewRequest(http.MethodGet, "/api/organizations", nil))
+	var pubOrgs []models.Organization
+	if err := json.NewDecoder(rrList.Body).Decode(&pubOrgs); err != nil {
+		t.Fatal(err)
+	}
+	if len(pubOrgs) != 0 {
+		t.Errorf("expected test clubs to be hidden from public /api/organizations, got %d", len(pubOrgs))
 	}
 }
 
