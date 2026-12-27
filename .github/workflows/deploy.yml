@@ -162,7 +162,7 @@ jobs:
     name: Deploy Staging (swarmmap-staging)
     needs: security-gate
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       id-token: write

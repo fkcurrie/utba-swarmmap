@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -241,7 +240,7 @@ func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Reque
 		Path:     "/",
 		MaxAge:   86400,
 		HttpOnly: true,
-		Secure:   !strings.HasPrefix(r.Host, "localhost") && !strings.HasPrefix(r.Host, "127.0.0.1"),
+		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	})
 
