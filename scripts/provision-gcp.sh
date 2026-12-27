@@ -79,7 +79,12 @@ for entry in "${PROJECTS[@]}"; do
     run gcloud projects create "$PROJECT_ID" --quiet
   fi
 
-  if [[ "$EXECUTE" == "true" ]] && gcloud billing projects describe "$PROJECT_ID" --format="value(billingEnabled)" --quiet 2>/dev/null | grep -qi '^true$'; then
+  if [[ "$EXECUTE" == "true" ]]; then
+    BILLING_ENABLED=$(gcloud billing projects describe "$PROJECT_ID" --format="value(billingEnabled)" --quiet 2>/dev/null || true)
+  else
+    BILLING_ENABLED=""
+  fi
+  if [[ "${BILLING_ENABLED,,}" == "true" ]]; then
     echo "  Billing already enabled on $PROJECT_ID; skipping link"
   else
     run gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT" --quiet
