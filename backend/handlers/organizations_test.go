@@ -76,9 +76,9 @@ func TestOrgSlugRedirectAndRoutePreview(t *testing.T) {
 		slug string
 		want string
 	}{
-		{"toronto-test-club", "https://nam.swarmmap.example/?org=toronto-test-club"},
-		{"london-test-club", "https://eur.swarmmap.example/?org=london-test-club"},
-		{"sydney-test-club", "https://apj.swarmmap.example/?org=sydney-test-club"},
+		{"toronto-test-club", "https://nam.swarmmap.example/map?org=toronto-test-club"},
+		{"london-test-club", "https://eur.swarmmap.example/map?org=london-test-club"},
+		{"sydney-test-club", "https://apj.swarmmap.example/map?org=sydney-test-club"},
 	} {
 		rr := httptest.NewRecorder()
 		mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/c/"+tc.slug, nil))
