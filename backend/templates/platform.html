@@ -51,7 +51,7 @@
                         <tr>
                             <td class="small"><code>{{.Slug}}</code>{{if .IsTest}} <span class="badge bg-warning text-dark">test</span>{{end}}</td>
                             <td class="small">{{.Name}}</td>
-                            <td class="small"><span class="badge bg-secondary">{{.DataRegion}}</span></td>
+                            <td class="small"><span class="badge bg-secondary">{{.DataRegion}}</span>{{if .PreferredCountry}} <span class="badge bg-info text-dark" title="Requested country residency">{{.PreferredCountry}}</span>{{end}}{{if .DisableGlobalAI}} <span class="badge bg-dark" title="Global AI triage disabled">no-global-ai</span>{{end}}</td>
                             <td class="small"><span class="badge bg-light text-dark border">{{.Status}}</span></td>
                             <td class="small">
                                 <form action="/platform/orgs/status" method="POST" class="d-flex gap-2 align-items-center">

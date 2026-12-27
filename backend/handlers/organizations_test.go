@@ -145,7 +145,7 @@ func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
 	mux.HandleFunc("GET /api/organizations/{slug}/intake_config", h.OrgIntakeConfigHandler)
 	mux.Handle("POST /platform/orgs/status", h.RequirePlatformAdmin(h.VerifyCSRF(http.HandlerFunc(h.PlatformUpdateOrgStatusHandler))))
 
-	validBody := `{"slug":"berlin-bees","name":"Berlin Bees","dataRegion":"eur","contactEmail":"club@example.org","lat":52.52,"lng":13.405,"radiusKm":30,"intakeConfig":{"safetyBanner":"Keep distance","enableHeightField":true}}`
+	validBody := `{"slug":"berlin-bees","name":"Berlin Bees","dataRegion":"eur","preferredCountry":"de","disableGlobalAI":true,"contactEmail":"club@example.org","lat":52.52,"lng":13.405,"radiusKm":30,"intakeConfig":{"safetyBanner":"Keep distance","enableHeightField":true}}`
 
 	// Rejected by Turnstile -> 403
 	rr := httptest.NewRecorder()
@@ -174,6 +174,13 @@ func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
 	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(`{"slug":"BAD!","name":"X","dataRegion":"eur","contactEmail":"a@b.co","lat":0,"lng":0,"radiusKm":10}`)))
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on invalid slug, got %d", rr.Code)
+	}
+
+	// Invalid preferredCountry -> 400
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(`{"slug":"bad-country","name":"X","dataRegion":"eur","preferredCountry":"123","contactEmail":"a@b.co","lat":0,"lng":0,"radiusKm":10}`)))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid preferredCountry, got %d", rr.Code)
 	}
 
 	// Pending org intake_config -> 404
@@ -228,7 +235,7 @@ func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
 	if err := json.NewDecoder(rr.Body).Decode(&ic); err != nil {
 		t.Fatal(err)
 	}
-	if ic["slug"] != "berlin-bees" || ic["dataRegion"] != "eur" {
+	if ic["slug"] != "berlin-bees" || ic["dataRegion"] != "eur" || ic["preferredCountry"] != "DE" || ic["disableGlobalAI"] != true {
 		t.Fatalf("unexpected intake_config response: %+v", ic)
 	}
 }

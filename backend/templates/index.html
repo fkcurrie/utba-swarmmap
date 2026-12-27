@@ -32,28 +32,28 @@
 <section class="sf-band-light py-5">
     <div class="container-xl py-md-4">
         <h2 class="sf-section-title mb-5">
-            Three sovereign regions.
+            Choose your country.
         </h2>
         <div class="row g-5">
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">NORTH AMERICA</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">Canada &amp; United States</h3>
-                    <p class="text-muted mb-0">Swarm reports and photos stay hosted in Canada, keeping local club data close to home.</p>
+                    <span class="sf-region-code">LIVE TODAY</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Canada &middot; Belgium &middot; Singapore</h3>
+                    <p class="text-muted mb-0">Swarm reports, reporter details, and photos stay hosted inside the selected country&rsquo;s database and storage.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">EUROPE</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">European Union</h3>
-                    <p class="text-muted mb-0">Data stays inside the EU, built around strict privacy and short retention defaults.</p>
+                    <span class="sf-region-code">ON REQUEST</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Dedicated country pods</h3>
+                    <p class="text-muted mb-0">Need hosting in the UK, US, Australia, New Zealand, or elsewhere? Tell us during signup and we&rsquo;ll review provisioning.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">ASIA-PACIFIC</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">Australia, NZ &amp; Asia</h3>
-                    <p class="text-muted mb-0">Hosted in Singapore for fast mobile reporting and regional data residency.</p>
+                    <span class="sf-region-code">AGENCY CONTROLS</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Strict residency options</h3>
+                    <p class="text-muted mb-0">Associations and biosecurity agencies can disable global AI photo triage so reports never leave the host country.</p>
                 </div>
             </div>
         </div>
@@ -100,12 +100,25 @@
                             <input type="text" class="form-control" id="orgSlug" required pattern="[a-z0-9][a-z0-9-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
                         </div>
                         <div class="col-md-5">
-                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Data Region</label>
+                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Initial Hosting</label>
                             <select id="orgRegion" class="form-select" required>
-                                <option value="nam">North America (NAM)</option>
-                                <option value="eur">Europe (EUR)</option>
-                                <option value="apj">Asia-Pacific (APJ)</option>
+                                <option value="nam">Canada (ca.)</option>
+                                <option value="eur">Belgium (be.)</option>
+                                <option value="apj">Singapore (sg.)</option>
                             </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="orgCountry" class="form-label fw-bold small text-uppercase">Preferred Country (ISO)</label>
+                            <input type="text" class="form-control" id="orgCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="e.g. CA, BE, SG, GB, AU, US">
+                            <div class="form-text small">Leave blank for initial hosting, or request a dedicated country pod.</div>
+                        </div>
+                        <div class="col-md-6 d-flex align-items-center">
+                            <div class="form-check mt-md-3">
+                                <input class="form-check-input" type="checkbox" id="orgDisableGlobalAI">
+                                <label class="form-check-label small" for="orgDisableGlobalAI">
+                                    In-country AI only (disable global AI triage)
+                                </label>
+                            </div>
                         </div>
                         <div class="col-12">
                             <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator Email</label>
@@ -216,6 +229,8 @@
                 name: document.getElementById('orgName').value.trim(),
                 slug: document.getElementById('orgSlug').value.trim().toLowerCase(),
                 dataRegion: document.getElementById('orgRegion').value,
+                preferredCountry: document.getElementById('orgCountry').value.trim().toUpperCase(),
+                disableGlobalAI: document.getElementById('orgDisableGlobalAI').checked,
                 contactEmail: document.getElementById('orgEmail').value.trim(),
                 lat: parseFloat(document.getElementById('orgLat').value),
                 lng: parseFloat(document.getElementById('orgLng').value),
