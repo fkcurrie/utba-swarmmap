@@ -142,8 +142,8 @@ body {
 
 /* Map Integration */
 #map {
-  height: calc(100vh - var(--header-height) - 300px);
-  min-height: 500px;
+  height: clamp(320px, 55vh, 520px);
+  min-height: 320px;
   width: 100%;
   border-radius: var(--border-radius);
   box-shadow: var(--card-shadow);
@@ -151,8 +151,8 @@ body {
 
 @media (width <= 768px) {
   #map {
-    height: 50vh;
-    min-height: 350px;
+    height: 45vh;
+    min-height: 280px;
   }
 
   :root {

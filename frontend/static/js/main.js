@@ -45,6 +45,7 @@ document.addEventListener('DOMContentLoaded', function () {
         style: styleURL,
         center: [-79.3832, 43.6532],
         zoom: 11,
+        cooperativeGestures: true,
       });
     } catch (e) {
       console.warn('Failed to initialize map:', e);
@@ -778,11 +779,15 @@ document.addEventListener('DOMContentLoaded', function () {
     reportSwarmForm.addEventListener('submit', async function (e) {
       e.preventDefault();
 
-      const submitBtn = reportSwarmForm.querySelector('button[type="submit"]');
-      const originalBtnText = submitBtn.innerHTML;
-      submitBtn.disabled = true;
-      submitBtn.innerHTML =
-        '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting...';
+      const submitBtn =
+        reportSwarmForm.querySelector('button[type="submit"]') ||
+        document.querySelector('button[type="submit"][form="reportSwarmForm"]');
+      const originalBtnText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML =
+          '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting...';
+      }
 
       try {
         const formData = new FormData(reportSwarmForm);
@@ -860,8 +865,10 @@ document.addEventListener('DOMContentLoaded', function () {
         console.warn('Error submitting report:', error);
         alert('Error: ' + error.message);
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = originalBtnText;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalBtnText;
+        }
       }
     });
   }
