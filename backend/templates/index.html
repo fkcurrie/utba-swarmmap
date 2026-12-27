@@ -2,182 +2,78 @@
 {{template "header.html" .}}
 
 <section class="swarm-hero py-5">
-    <div class="container-xl text-center">
-        <div class="swarm-eyebrow d-inline-flex align-items-center gap-2 mb-3">
+    <div class="container-xl text-center py-md-4">
+        <div class="swarm-eyebrow d-inline-flex align-items-center gap-2 mb-4">
             <span class="live-dot" aria-hidden="true"></span>
-            <span>Global Pollinator Rescue Platform</span>
+            <span>SwarmMap Global Platform</span>
         </div>
         <h1 class="swarm-hero-title mx-auto mb-3">
             One platform for every<br class="d-none d-sm-inline">
             <span class="swarm-highlight">beekeeping club.</span>
         </h1>
         <p class="lead swarm-hero-subtitle mx-auto mb-4">
-            Give your local club a live swarm map, verified collector alerts, and regional data sovereignty &mdash; or report a swarm anywhere in seconds.
+            Regional swarm maps, instant collector alerts, and sovereign data &mdash; simple and free for pollinators.
         </p>
-        <div class="d-flex flex-column flex-sm-row justify-content-center gap-3">
-            <button id="reportSwarmBtn" class="btn btn-primary btn-lg px-4 shadow-lg" aria-label="Report a Bee Swarm at your current location">
+        <div class="d-flex flex-column flex-sm-row justify-content-center gap-3 mb-4">
+            <button id="reportSwarmBtn" class="btn btn-primary btn-lg px-4 shadow-sm" aria-label="Report a Bee Swarm at your current location">
                 <i class="fa-solid fa-location-dot me-2"></i> Report a Swarm at Your Location
             </button>
-            <button type="button" class="btn btn-dark btn-lg px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
+            <button type="button" class="btn btn-dark btn-lg px-4" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
                 <i class="fa-solid fa-globe me-2 text-warning"></i> Launch a Club Hub
             </button>
         </div>
-        <p class="small text-muted mt-3 mb-0">
-            Already a volunteer collector?
-            <a href="/login" class="fw-bold text-decoration-none text-dark">Sign in &rarr;</a>
-        </p>
+        <nav class="swarm-inline-links d-flex flex-wrap justify-content-center align-items-center gap-2 small text-muted" aria-label="Regional hubs">
+            <a href="/c/toronto-test-club" class="text-decoration-none text-dark fw-semibold">North America</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/c/london-test-club" class="text-decoration-none text-dark fw-semibold">Europe</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/c/sydney-test-club" class="text-decoration-none text-dark fw-semibold">Asia-Pacific</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="/login" class="text-decoration-none text-muted">Collector sign in &rarr;</a>
+        </nav>
     </div>
 </section>
 
 <div class="container-xl pb-5">
-    <section class="py-4 mb-3" aria-label="Regional networks">
-        <div class="text-center mb-4">
-            <h2 class="h6 fw-bold text-uppercase tracking-wider text-muted mb-1">Three Sovereign Regions</h2>
-            <p class="text-muted small mb-0">Each club&rsquo;s reports and media stay inside its home region.</p>
-        </div>
-        <div class="row g-3">
-            <div class="col-md-4">
-                <a href="/c/toronto-test-club" class="swarm-region-card d-block h-100 p-4 text-decoration-none">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="badge bg-warning-subtle text-warning-emphasis fw-bold">NAM</span>
-                        <span class="live-dot" aria-hidden="true"></span>
-                    </div>
-                    <h3 class="h6 fw-bold text-dark mb-1">North America</h3>
-                    <p class="text-muted small mb-2">Toronto &middot; <code>northamerica-northeast2</code></p>
-                    <span class="small fw-bold text-dark">Explore Toronto test hub &rarr;</span>
-                </a>
-            </div>
-            <div class="col-md-4">
-                <a href="/c/london-test-club" class="swarm-region-card d-block h-100 p-4 text-decoration-none">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="badge bg-info-subtle text-info-emphasis fw-bold">EUR</span>
-                        <span class="live-dot" aria-hidden="true"></span>
-                    </div>
-                    <h3 class="h6 fw-bold text-dark mb-1">Europe</h3>
-                    <p class="text-muted small mb-2">Belgium / EU &middot; <code>eur3</code></p>
-                    <span class="small fw-bold text-dark">Explore London test hub &rarr;</span>
-                </a>
-            </div>
-            <div class="col-md-4">
-                <a href="/c/sydney-test-club" class="swarm-region-card d-block h-100 p-4 text-decoration-none">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="badge bg-success-subtle text-success fw-bold">APJ</span>
-                        <span class="live-dot" aria-hidden="true"></span>
-                    </div>
-                    <h3 class="h6 fw-bold text-dark mb-1">Asia-Pacific</h3>
-                    <p class="text-muted small mb-2">Singapore &middot; <code>asia-southeast1</code></p>
-                    <span class="small fw-bold text-dark">Explore Sydney test hub &rarr;</span>
-                </a>
-            </div>
-        </div>
-    </section>
-
-    <section class="py-4 mb-3" aria-label="Platform pillars">
-        <div class="row g-3">
-            <div class="col-md-4">
-                <div class="swarm-step h-100 p-4">
-                    <div class="swarm-step-num mb-2">01 &middot; SOVEREIGN</div>
-                    <h3 class="h6 fw-bold mb-1">Your region, your data</h3>
-                    <p class="text-muted small mb-0">
-                        Isolated Firestore and media storage with automatic 1-day staging cleanup and 30-day retention defaults.
-                    </p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="swarm-step h-100 p-4">
-                    <div class="swarm-step-num mb-2">02 &middot; BUILT FOR CLUBS</div>
-                    <h3 class="h6 fw-bold mb-1">Effortless coordination</h3>
-                    <p class="text-muted small mb-0">
-                        Instant public reporting, custom club banners, polygon service areas, and first-to-claim collector routing.
-                    </p>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="swarm-step h-100 p-4">
-                    <div class="swarm-step-num mb-2">03 &middot; OPEN &amp; SECURE</div>
-                    <h3 class="h6 fw-bold mb-1">Always free core</h3>
-                    <p class="text-muted small mb-0">
-                        Zero map-tile fees on MapLibre + OpenFreeMap, CVE-gated releases, and audited platform controls.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <section class="pt-3 mb-4" aria-label="Live network map">
-        <div class="d-flex flex-column flex-sm-row align-items-sm-end justify-content-between gap-2 mb-3">
-            <div>
-                <h2 class="h4 fw-bold mb-1">Live Network Map</h2>
-                <p class="text-muted small mb-0">Public reports appear in real time so nearby beekeepers can respond quickly.</p>
-            </div>
-            <a href="/api/organizations" class="small fw-bold text-decoration-none text-dark">View club directory JSON &rarr;</a>
-        </div>
-
-        <div class="swarm-map-shell shadow-lg">
-            <div class="swarm-map-frame position-relative">
-                <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
-                <div class="swarm-map-badge position-absolute top-0 start-0 m-3 d-none d-md-inline-flex align-items-center gap-2">
-                    <span class="live-dot" aria-hidden="true"></span>
-                    <span>Live Swarm Map</span>
-                </div>
-                <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
-                    <button id="btnRecentre" class="btn btn-light btn-sm shadow-sm fw-bold border">
-                        <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
-                    </button>
-                    <button id="btnRefresh" class="btn btn-light btn-sm shadow-sm fw-bold border">
-                        <i class="fa-solid fa-rotate me-1"></i> Refresh
-                    </button>
-                </div>
-            </div>
-
-            <aside class="swarm-legend-bar px-3 py-3 border-top">
-                <div class="d-flex flex-column flex-lg-row align-items-center justify-content-between gap-3">
-                    <h2 id="legendTitle" class="h6 fw-bold text-uppercase tracking-wider text-muted mb-0">
-                        <i class="fa-solid fa-circle-info me-2 text-warning"></i>Map Legend
-                    </h2>
-                    <div class="d-flex flex-wrap justify-content-center gap-2" role="list">
-                        <div class="legend-item d-flex align-items-center" role="listitem">
-                            <span class="legend-color" style="background-color: rgb(232, 65, 24);" aria-hidden="true"></span>
-                            <span class="small fw-bold text-uppercase tracking-wider">Reported</span>
-                        </div>
-                        <div class="legend-item d-flex align-items-center" role="listitem">
-                            <span class="legend-color" style="background-color: rgb(251, 197, 49);" aria-hidden="true"></span>
-                            <span class="small fw-bold text-uppercase tracking-wider">Verified</span>
-                        </div>
-                        <div class="legend-item d-flex align-items-center" role="listitem">
-                            <span class="legend-color" style="background-color: rgb(255, 140, 0);" aria-hidden="true"></span>
-                            <span class="small fw-bold text-uppercase tracking-wider">Claimed</span>
-                        </div>
-                        <div class="legend-item d-flex align-items-center" role="listitem">
-                            <span class="legend-color" style="background-color: rgb(76, 209, 55);" aria-hidden="true"></span>
-                            <span class="small fw-bold text-uppercase tracking-wider">Captured</span>
-                        </div>
-                        <div class="legend-item d-flex align-items-center" role="listitem">
-                            <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
-                            <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
-                        </div>
-                    </div>
-                </div>
-            </aside>
-        </div>
-    </section>
-
-    <section id="join-platform" class="swarm-club-cta p-4 p-md-5 mt-4 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-        <div>
-            <h2 class="h4 fw-bold mb-1 text-white">Bring SwarmMap to your beekeeping association</h2>
-            <p class="small mb-0 swarm-cta-copy">
-                Apply for a verified regional club hub in under a minute &mdash; reviewed directly by the platform team.
-            </p>
-        </div>
-        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
-            <button type="button" class="btn btn-warning fw-bold px-4" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
-                <i class="fa-solid fa-plus me-2"></i>Launch a Club Hub
+    <div class="swarm-map-frame position-relative rounded-4 overflow-hidden border">
+        <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
+        <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
+            <button id="btnRecentre" class="btn btn-light btn-sm shadow-sm fw-bold border">
+                <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
             </button>
-            <button type="button" class="btn btn-outline-light fw-bold px-4" data-bs-toggle="modal" data-bs-target="#feedbackModal">
-                <i class="fa-solid fa-comment-dots me-2"></i>Give Feedback
+            <button id="btnRefresh" class="btn btn-light btn-sm shadow-sm fw-bold border">
+                <i class="fa-solid fa-rotate me-1"></i> Refresh
             </button>
         </div>
-    </section>
+    </div>
+
+    <aside class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 pt-3 px-1">
+        <h2 id="legendTitle" class="h6 fw-bold text-uppercase tracking-wider text-muted mb-0">
+            <i class="fa-solid fa-circle-info me-2 text-warning"></i>Map Legend
+        </h2>
+        <div class="d-flex flex-wrap justify-content-center gap-2" role="list">
+            <div class="legend-item d-flex align-items-center" role="listitem">
+                <span class="legend-color" style="background-color: rgb(232, 65, 24);" aria-hidden="true"></span>
+                <span class="small fw-bold text-uppercase tracking-wider">Reported</span>
+            </div>
+            <div class="legend-item d-flex align-items-center" role="listitem">
+                <span class="legend-color" style="background-color: rgb(251, 197, 49);" aria-hidden="true"></span>
+                <span class="small fw-bold text-uppercase tracking-wider">Verified</span>
+            </div>
+            <div class="legend-item d-flex align-items-center" role="listitem">
+                <span class="legend-color" style="background-color: rgb(255, 140, 0);" aria-hidden="true"></span>
+                <span class="small fw-bold text-uppercase tracking-wider">Claimed</span>
+            </div>
+            <div class="legend-item d-flex align-items-center" role="listitem">
+                <span class="legend-color" style="background-color: rgb(76, 209, 55);" aria-hidden="true"></span>
+                <span class="small fw-bold text-uppercase tracking-wider">Captured</span>
+            </div>
+            <div class="legend-item d-flex align-items-center" role="listitem">
+                <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
+                <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
+            </div>
+        </div>
+    </aside>
 
     <!-- Club Hub Application Modal -->
     <div class="modal fade" id="applyOrgModal" tabindex="-1" role="dialog" aria-labelledby="applyOrgModalLabel" aria-hidden="true">
