@@ -122,10 +122,10 @@ func TestBootstrapHandler_RequiresValidTokenAndRunsOnce(t *testing.T) {
 		t.Fatalf("expected no users created, got %d", len(mockStore.Users))
 	}
 
-	// Valid token creates the initial site_admin.
+	// Valid token creates the initial site_admin (with normalised email).
 	okForm := url.Values{
-		"name":            {"Admin"},
-		"email":           {"admin@example.com"},
+		"name":            {" Admin "},
+		"email":           {" Admin@Example.COM "},
 		"bootstrap_token": {"test-secret-bootstrap-token"},
 	}
 	okReq := httptest.NewRequest(http.MethodPost, "/bootstrap", strings.NewReader(okForm.Encode()))
@@ -135,8 +135,8 @@ func TestBootstrapHandler_RequiresValidTokenAndRunsOnce(t *testing.T) {
 	if okRR.Code != http.StatusOK {
 		t.Fatalf("expected 200 for valid bootstrap, got %d: %s", okRR.Code, okRR.Body.String())
 	}
-	if len(mockStore.Users) != 1 || mockStore.Users[0].Role != "site_admin" {
-		t.Fatalf("expected single site_admin user, got %+v", mockStore.Users)
+	if len(mockStore.Users) != 1 || mockStore.Users[0].Role != "site_admin" || mockStore.Users[0].Email != "admin@example.com" || mockStore.Users[0].Name != "Admin" {
+		t.Fatalf("expected single normalised site_admin user, got %+v", mockStore.Users)
 	}
 
 	// Second attempt fails closed with 403.

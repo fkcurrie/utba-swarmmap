@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/mail"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -149,8 +151,8 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := r.FormValue("name")
-	email := r.FormValue("email")
+	name := strings.TrimSpace(r.FormValue("name"))
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 
 	if name == "" || email == "" {
 		err := h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
@@ -158,6 +160,19 @@ func (h *Handlers) BootstrapHandler(w http.ResponseWriter, r *http.Request) {
 			"Version":           h.Version,
 			"BuildDate":         h.BuildDate,
 			"Error":             "Name and Email are required",
+			"FrontendAssetsURL": h.FrontendAssetsURL,
+		})
+		if err != nil {
+			slog.Error("Error rendering bootstrap page with error", "error", err)
+		}
+		return
+	}
+	if _, err := mail.ParseAddress(email); err != nil {
+		err := h.Templates.ExecuteTemplate(w, "bootstrap.html", map[string]interface{}{
+			"Title":             "Bootstrap Admin",
+			"Version":           h.Version,
+			"BuildDate":         h.BuildDate,
+			"Error":             "A valid email address is required",
 			"FrontendAssetsURL": h.FrontendAssetsURL,
 		})
 		if err != nil {
