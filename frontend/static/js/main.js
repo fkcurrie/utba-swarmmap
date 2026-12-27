@@ -389,9 +389,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       const visitorId = localStorage.getItem('utba_visitor_id');
+      const hasValidVisitorId = visitorId && visitorId !== 'null';
       const url =
-        visitorId && !debugSwarms
-          ? `/get_swarms?sessionId=${visitorId}`
+        hasValidVisitorId && !debugSwarms
+          ? `/get_swarms?sessionId=${encodeURIComponent(visitorId)}`
           : '/get_swarms';
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to fetch swarms');
@@ -692,10 +693,10 @@ document.addEventListener('DOMContentLoaded', function () {
           'reporterPhone',
           document.getElementById('reporterPhone').value,
         );
-        confirmFormData.append(
-          'reporterSessionId',
-          localStorage.getItem('utba_visitor_id'),
-        );
+        const visitorId = localStorage.getItem('utba_visitor_id');
+        if (visitorId && visitorId !== 'null') {
+          confirmFormData.append('reporterSessionId', visitorId);
+        }
 
         if (prepareData.mediaURLs) {
           prepareData.mediaURLs.forEach((url) => {
@@ -819,10 +820,26 @@ document.addEventListener('DOMContentLoaded', function () {
 
   (function trackVisit() {
     let visitorId = localStorage.getItem('utba_visitor_id');
-    if (!visitorId) {
-      visitorId =
-        Math.random().toString(36).substring(2, 15) +
-        Math.random().toString(36).substring(2, 15);
+    if (!visitorId || visitorId === 'null') {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        visitorId = crypto.randomUUID();
+      } else if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'));
+        visitorId = [
+          hex.slice(0, 4).join(''),
+          hex.slice(4, 6).join(''),
+          hex.slice(6, 8).join(''),
+          hex.slice(8, 10).join(''),
+          hex.slice(10, 16).join(''),
+        ].join('-');
+      } else {
+        console.warn('Web Crypto API unavailable; skipping visitor ID.');
+        return;
+      }
       localStorage.setItem('utba_visitor_id', visitorId);
     }
     fetch('/api/track_visit', {
