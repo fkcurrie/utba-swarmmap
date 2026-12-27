@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -27,6 +28,14 @@ func NewSwarmService(s store.Storer) SwarmService {
 	}
 }
 
+func isValidReporterSessionID(sessionID string) bool {
+	s := strings.TrimSpace(sessionID)
+	if s == "" || s == "null" || s == "undefined" || len(s) > 64 {
+		return false
+	}
+	return true
+}
+
 func (s *swarmService) GetSwarms(ctx context.Context, sessionID string, session *models.Session) ([]models.SwarmReport, error) {
 	var currentReports []models.SwarmReport
 	var err error
@@ -35,8 +44,8 @@ func (s *swarmService) GetSwarms(ctx context.Context, sessionID string, session 
 
 	if isCollector && sessionID == "" {
 		currentReports, err = s.store.GetAllSwarms(ctx)
-	} else if sessionID != "" {
-		currentReports, err = s.store.GetSwarmsBySessionID(ctx, sessionID)
+	} else if isValidReporterSessionID(sessionID) {
+		currentReports, err = s.store.GetSwarmsBySessionID(ctx, strings.TrimSpace(sessionID))
 	} else {
 		// Public request: return nothing to protect privacy and prevent unauthorized interference.
 		// In the future, this could return a "general overview" (e.g. counts per region)
