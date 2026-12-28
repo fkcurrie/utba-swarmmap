@@ -268,6 +268,11 @@
                                 </div>
                             </div>
                         </div>
+                        {{if .TurnstileSiteKey}}
+                        <div class="col-12">
+                            <div class="cf-turnstile" data-sitekey="{{.TurnstileSiteKey}}"></div>
+                        </div>
+                        {{end}}
                     </div>
                     <div id="applyOrgStatus" class="alert mt-3 mb-0 small" style="display: none;" role="status"></div>
                 </form>
@@ -580,6 +585,7 @@
                 ? countryCustom.value.trim().toUpperCase()
                 : countrySelect.value.trim().toUpperCase();
 
+            var turnstileField = form.querySelector('input[name="cf-turnstile-response"]');
             var payload = {
                 name: nameInput.value.trim(),
                 slug: slugInput.value.trim().toLowerCase(),
@@ -592,6 +598,7 @@
                 lat: parseFloat(latInput.value),
                 lng: parseFloat(lngInput.value),
                 radiusKm: parseFloat(radiusInput.value),
+                turnstileToken: turnstileField ? turnstileField.value : '',
             };
 
             try {
@@ -630,5 +637,9 @@
         });
     })();
 </script>
+
+{{if .TurnstileSiteKey}}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{{end}}
 
 {{template "footer.html" .}}

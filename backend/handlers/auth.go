@@ -98,6 +98,15 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	// Limit request body size to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
+	turnstileToken := r.FormValue("cf-turnstile-response")
+	if turnstileToken == "" {
+		turnstileToken = r.FormValue("turnstileToken")
+	}
+	if code, msg := h.verifyTurnstileIfEnabled(r, turnstileToken); code != 0 {
+		h.renderRegisterPageWithError(w, msg)
+		return
+	}
+
 	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
 	addr, err := mail.ParseAddress(email)
 	if err != nil || addr.Address == "" {

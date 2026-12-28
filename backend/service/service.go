@@ -64,11 +64,19 @@ func (s *swarmService) GetSwarms(ctx context.Context, sessionID string, session 
 				filtered = append(filtered, r)
 			}
 		}
+	} else if !isCollector {
+		// Hide confirmed spam/false alarms from public and reporter views.
+		filtered = make([]models.SwarmReport, 0, len(currentReports))
+		for _, r := range currentReports {
+			if r.Status != "Spam" {
+				filtered = append(filtered, r)
+			}
+		}
 	}
 
 	for i := range filtered {
 		filtered[i].DisplayStatus = filtered[i].Status
-		if filtered[i].Status != "Captured" && time.Since(filtered[i].ReportedTimestamp).Hours() > 24 {
+		if filtered[i].Status != "Captured" && filtered[i].Status != "Spam" && time.Since(filtered[i].ReportedTimestamp).Hours() > 24 {
 			filtered[i].DisplayStatus = "Archived"
 		}
 

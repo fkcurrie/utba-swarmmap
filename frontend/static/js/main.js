@@ -936,6 +936,12 @@ document.addEventListener('DOMContentLoaded', function () {
           document.getElementById('reporterPhone').value,
         );
         // Reporter session attribution is derived server-side from the HttpOnly cookie.
+        const turnstileInput = document.querySelector(
+          '#reportSwarmForm input[name="cf-turnstile-response"]',
+        );
+        if (turnstileInput && turnstileInput.value) {
+          confirmFormData.append('turnstileToken', turnstileInput.value);
+        }
 
         if (prepareData.mediaURLs) {
           prepareData.mediaURLs.forEach((url) => {

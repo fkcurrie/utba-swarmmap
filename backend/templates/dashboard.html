@@ -67,6 +67,16 @@
                                         <div class="min-w-0">
                                             <span class="fw-bold d-block text-dark">{{.NearestIntersection}}</span>
                                             <small class="text-muted d-block">{{.Description}}</small>
+                                            {{if or .ReportedMediaURLs .PossibleDuplicate}}
+                                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                                {{if .ReportedMediaURLs}}
+                                                <span class="badge bg-success-subtle text-success"><i class="fa-solid fa-camera me-1"></i>Photo attached</span>
+                                                {{end}}
+                                                {{if .PossibleDuplicate}}
+                                                <span class="badge bg-warning-subtle text-warning-emphasis"><i class="fa-solid fa-clone me-1"></i>Possible duplicate</span>
+                                                {{end}}
+                                            </div>
+                                            {{end}}
                                         </div>
                                         <span class="small text-muted text-nowrap">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</span>
                                     </div>
@@ -138,6 +148,12 @@
                                             <td data-label="Location">
                                                 <span class="fw-bold d-block text-dark">{{.NearestIntersection}}</span>
                                                 <small class="text-muted d-block">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</small>
+                                                {{if .ReporterPhone}}
+                                                <small class="text-muted d-block mt-1"><i class="fa-solid fa-phone me-1"></i>{{.ReporterPhone}} &middot; Confirm by phone before heading out</small>
+                                                {{end}}
+                                                {{if .PossibleDuplicate}}
+                                                <span class="badge bg-warning-subtle text-warning-emphasis mt-1">Possible duplicate</span>
+                                                {{end}}
                                             </td>
                                             <td data-label="Status">
                                                 <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1">
@@ -168,6 +184,12 @@
                                                         <input type="hidden" name="swarmID" value="{{.ID}}">
                                                         <input type="hidden" name="action" value="unassign">
                                                         <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
+                                                    </form>
+                                                    <form method="POST" action="/update_swarm_status" class="d-inline ms-1">
+                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                        <input type="hidden" name="id" value="{{.ID}}">
+                                                        <input type="hidden" name="status" value="Spam">
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary">False alarm</button>
                                                     </form>
                                                 {{end}}
                                             </td>

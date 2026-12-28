@@ -61,6 +61,11 @@
                                 <label for="competency_notes" class="form-label small fw-bold text-muted text-uppercase tracking-wider">Briefly describe your competency & approach</label>
                                 <textarea class="form-control bg-light border-0 p-3" id="competency_notes" name="competency_notes" rows="3" required placeholder="Describe your experience handling complex swarm removals."></textarea>
                             </div>
+                            {{if .TurnstileSiteKey}}
+                            <div class="mb-3">
+                                <div class="cf-turnstile" data-sitekey="{{.TurnstileSiteKey}}"></div>
+                            </div>
+                            {{end}}
                             <div class="d-flex gap-2">
                                 <button type="button" class="btn btn-outline-secondary w-50 py-3" onclick="nextStep(1)">Back</button>
                                 <button type="submit" class="btn btn-primary w-50 py-3 shadow-sm">Submit Application</button>
@@ -100,5 +105,9 @@
         }
     }
 </script>
+
+{{if .TurnstileSiteKey}}
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{{end}}
 
 {{template "footer.html" .}}
