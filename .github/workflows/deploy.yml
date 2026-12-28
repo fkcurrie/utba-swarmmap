@@ -122,7 +122,7 @@ jobs:
           COMMIT_SHA: ${{ github.sha }}
         run: |
           SHORT_SHA=$(git rev-parse --short HEAD)
-          BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
+          BUILD_DATE=$(date -u +'%-d %b %Y')
           VERSION="$REF_NAME-$SHORT_SHA"
           docker build -t "swarmmap-frontend:$COMMIT_SHA" ./frontend
           docker build \

@@ -9,16 +9,16 @@
                 |
                 {{if .User}}
                     {{if eq .User.Role "site_admin"}}
-                        <a href="/admin" class="text-decoration-none">Site Administration</a>
+                        <a href="/admin" class="text-decoration-none">Admin</a>
                     {{else}}
-                        <a href="/login?role=site_admin" class="text-decoration-none">Site Admin Login</a>
+                        <a href="/login?role=site_admin" class="text-decoration-none">Admin sign-in</a>
                     {{end}}
                 {{else}}
-                    <a href="/login?role=site_admin" class="text-decoration-none">Site Admin Login</a>
+                    <a href="/login?role=site_admin" class="text-decoration-none">Admin sign-in</a>
                 {{end}}
                 <br>
-                {{if .Version}}<span class="opacity-75">v{{.Version}}</span>{{end}}
-                {{if .BuildDate}}<span class="opacity-75"> &bull; Built: {{.BuildDate}}</span>{{end}}
+                {{if .Version}}<span class="opacity-75">{{.Version}}</span>{{end}}
+                {{if .BuildDate}}<span class="opacity-75"> &middot; Updated {{.BuildDate}}</span>{{end}}
             </p>
         </div>
     </footer>

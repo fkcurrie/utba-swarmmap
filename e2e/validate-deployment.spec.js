@@ -153,7 +153,7 @@ test('deployment validation - basic elements and assets', async ({
   await expect(page.locator('#map')).toHaveCount(0);
   await expect(page.locator('#legendTitle')).toHaveCount(0);
   const landingText = await page.locator('body').innerText();
-  expect(landingText).toMatch(/Choose your country/i);
+  expect(landingText).toMatch(/Where your data lives/i);
   expect(landingText).not.toMatch(
     /toronto-test-club|london-test-club|sydney-test-club|northamerica-northeast2|europe-west1|asia-southeast1/,
   );
@@ -171,7 +171,7 @@ test('deployment validation - basic elements and assets', async ({
   ).toBeLessThanOrEqual(landingOverflow.clientWidth + 1);
   await page.setViewportSize(originalViewport);
 
-  // 1b. Exercise Launch a Club Hub modal submission (intercepted so Firestore stays clean)
+  // 1b. Exercise Set up your club modal submission (intercepted so Firestore stays clean)
   let capturedApplyPayload = null;
   await page.route('**/api/organizations/apply', async (route) => {
     capturedApplyPayload = JSON.parse(route.request().postData() || '{}');
@@ -185,7 +185,7 @@ test('deployment validation - basic elements and assets', async ({
     });
   });
   await page
-    .getByRole('button', { name: /Launch a Club Hub/i })
+    .getByRole('button', { name: /Set up your club/i })
     .first()
     .click();
   const applyModal = page.locator('#applyOrgModal');
@@ -201,7 +201,7 @@ test('deployment validation - basic elements and assets', async ({
   await applyModal.locator('#orgRadius').fill('30');
   await applyModal.locator('#applyOrgSubmitBtn').click();
   await expect(applyModal.locator('#applyOrgStatus')).toContainText(
-    /pending platform review/i,
+    /waiting for review/i,
     { timeout: 10000 },
   );
   expect(capturedApplyPayload).toMatchObject({
@@ -363,8 +363,8 @@ test('deployment validation - basic elements and assets', async ({
   await expect(footerLink).toHaveAttribute('href', /^mailto:/);
   await expect(footerLink).toBeVisible();
 
-  // Verify Give Feedback button is present
-  const feedbackBtn = page.getByRole('button', { name: /Give Feedback/i });
+  // Verify Feedback button is present
+  const feedbackBtn = page.getByRole('button', { name: /Feedback/i });
   await expect(feedbackBtn.first()).toBeVisible();
 
   // 3. Verify Report Modal functionality
