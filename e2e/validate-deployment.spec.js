@@ -367,18 +367,22 @@ test('deployment validation - basic elements and assets', async ({
 
   // Verify Feedback button is present (expand mobile navbar menu if collapsed)
   const navToggle = page.locator('.navbar-toggler');
+  const navMenu = page.locator('#navbarNav');
   const toggleVisible = await navToggle.isVisible();
   if (toggleVisible) {
     await navToggle.click();
+    await expect(navMenu).toHaveClass(/show/);
   }
   const feedbackBtn = page.getByRole('button', { name: /Feedback/i });
   await expect(feedbackBtn.first()).toBeVisible();
   if (toggleVisible) {
     await navToggle.click();
+    await expect(navMenu).not.toHaveClass(/show|collapsing/);
   }
 
   // 3. Verify Report Modal functionality
   console.log('Verifying Report Modal...');
+  await reportBtn.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await reportBtn.click();
   const modal = page.locator('#reportSwarmModal');
   await expect(modal).toBeVisible({ timeout: 30000 });
