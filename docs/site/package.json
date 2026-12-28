@@ -10,7 +10,11 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.39.0",
-    "astro": "^6.1.0"
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.4"
+  },
+  "overrides": {
+    "domutils": "^4.1.0",
+    "sharp": "^0.35.5"
   }
 }
