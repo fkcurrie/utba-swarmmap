@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -33,6 +34,57 @@ type SignedPostPolicy struct {
 // SignedPostPolicyGenerator abstracts GCS V4 Signed POST policy generation.
 type SignedPostPolicyGenerator interface {
 	GeneratePostPolicy(ctx context.Context, bucket, objectKey, contentType string, maxBytes int64, expiresAt time.Time) (*SignedPostPolicy, error)
+}
+
+// MediaGetSigner issues short-lived V4 Signed GET URLs for private UBLA buckets.
+type MediaGetSigner interface {
+	SignGetURL(bucket, objectKey string, expiresAt time.Time) (string, error)
+}
+
+// SignGetURL creates a V4 Signed GET URL for reading a private GCS object.
+func (g *GCSSignedPostGenerator) SignGetURL(bucket, objectKey string, expiresAt time.Time) (string, error) {
+	if g.Client == nil {
+		return "", http.ErrServerClosed
+	}
+	opts := &storage.SignedURLOptions{
+		Scheme:  storage.SigningSchemeV4,
+		Method:  http.MethodGet,
+		Expires: expiresAt,
+	}
+	return g.Client.Bucket(bucket).SignedURL(objectKey, opts)
+}
+
+// signMediaURLs rewrites canonical GCS URLs belonging to h.BucketName into
+// hour-aligned V4 Signed GET URLs (valid 1-2 h) so browser caches hit cleanly.
+func (h *Handlers) signMediaURLs(urls []string, now time.Time) []string {
+	if len(urls) == 0 || h.BucketName == "" {
+		return urls
+	}
+	signer, ok := h.UploadSigner.(MediaGetSigner)
+	if !ok || signer == nil {
+		return urls
+	}
+	expiresAt := now.UTC().Truncate(time.Hour).Add(2 * time.Hour)
+	prefix := "/" + h.BucketName + "/"
+	out := make([]string, len(urls))
+	for i, raw := range urls {
+		out[i] = raw
+		parsed, err := url.Parse(raw)
+		if err != nil || parsed.Scheme != "https" || parsed.Host != "storage.googleapis.com" || parsed.RawQuery != "" {
+			continue
+		}
+		if !strings.HasPrefix(parsed.Path, prefix) {
+			continue
+		}
+		objectKey := strings.TrimPrefix(parsed.Path, prefix)
+		if objectKey == "" {
+			continue
+		}
+		if signed, signErr := signer.SignGetURL(h.BucketName, objectKey, expiresAt); signErr == nil && signed != "" {
+			out[i] = signed
+		}
+	}
+	return out
 }
 
 // GCSSignedPostGenerator generates V4 Signed POST policies via ADC / IAM signBlob.

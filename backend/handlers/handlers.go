@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
@@ -188,6 +189,12 @@ func (h *Handlers) GetSwarmsHandler(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Error fetching reports from service", "error", err) // #nosec G706
 		h.jsonError(w, "Error fetching reports", http.StatusInternalServerError)
 		return
+	}
+
+	now := time.Now().UTC()
+	for i := range currentReports {
+		currentReports[i].ReportedMediaURLs = h.signMediaURLs(currentReports[i].ReportedMediaURLs, now)
+		currentReports[i].CapturedMediaURLs = h.signMediaURLs(currentReports[i].CapturedMediaURLs, now)
 	}
 
 	slog.Info("Returning swarms", "count", len(currentReports)) // #nosec G706

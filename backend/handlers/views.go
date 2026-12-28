@@ -5,6 +5,7 @@ package handlers
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
 )
@@ -22,6 +23,12 @@ func (h *Handlers) SwarmListHandler(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Failed to retrieve swarms", "error", err)
 		http.Error(w, "Failed to retrieve swarms", http.StatusInternalServerError)
 		return
+	}
+
+	now := time.Now().UTC()
+	for i := range swarms {
+		swarms[i].ReportedMediaURLs = h.signMediaURLs(swarms[i].ReportedMediaURLs, now)
+		swarms[i].CapturedMediaURLs = h.signMediaURLs(swarms[i].CapturedMediaURLs, now)
 	}
 
 	err = h.Templates.ExecuteTemplate(w, "swarmlist.html", map[string]interface{}{
