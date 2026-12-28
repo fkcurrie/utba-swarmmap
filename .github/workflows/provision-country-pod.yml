@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       gcp_region:
-        description: 'GCP region ID matching the country (e.g. southamerica-east1)'
+        description: 'GCP region ID matching the country (e.g. africa-south1)'
         required: true
         type: string
       domain_method:
@@ -20,8 +20,13 @@ on:
         options:
           - firebase-hosting
           - cloud-run-mapping
-      billing_account_id:
-        description: 'Billing account ID with available project quota'
+      host_project:
+        description: 'Host GCP project (defaults to swarmmap-core — no new project needed)'
+        required: false
+        type: string
+        default: 'swarmmap-core'
+      image_tag:
+        description: 'Verified backend image tag in swarmmap-core Artifact Registry'
         required: false
         type: string
         default: ''
@@ -45,7 +50,7 @@ env:
 
 jobs:
   provision:
-    name: Validate & Provision Country Pod
+    name: Validate & Provision Single-Project Country Pod
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -58,6 +63,8 @@ jobs:
           COUNTRY_CODE_RAW: ${{ inputs.country_code }}
           GCP_REGION_RAW: ${{ inputs.gcp_region }}
           DOMAIN_METHOD_RAW: ${{ inputs.domain_method }}
+          HOST_PROJECT_RAW: ${{ inputs.host_project }}
+          IMAGE_TAG_RAW: ${{ inputs.image_tag }}
           DRY_RUN_RAW: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -89,13 +96,28 @@ jobs:
               ;;
           esac
 
+          HOST_PROJECT="${HOST_PROJECT_RAW:-swarmmap-core}"
+          if [[ ! "$HOST_PROJECT" =~ ^[a-z][a-z0-9-]{4,29}$ ]]; then
+            echo "::error::Invalid host_project: $HOST_PROJECT"
+            exit 1
+          fi
+
+          if [[ -n "$IMAGE_TAG_RAW" && ! "$IMAGE_TAG_RAW" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+            echo "::error::Invalid image_tag"
+            exit 1
+          fi
+
           COUNTRY_LOWER="${COUNTRY_CODE,,}"
           echo "COUNTRY_CODE=${COUNTRY_CODE}" >> "$GITHUB_ENV"
           echo "COUNTRY_LOWER=${COUNTRY_LOWER}" >> "$GITHUB_ENV"
-          echo "PROJECT_ID=swarmmap-c-${COUNTRY_LOWER}" >> "$GITHUB_ENV"
+          echo "HOST_PROJECT=${HOST_PROJECT}" >> "$GITHUB_ENV"
+          echo "DB_ID=db-${COUNTRY_LOWER}" >> "$GITHUB_ENV"
+          echo "BUCKET_NAME=${HOST_PROJECT}-media-${COUNTRY_LOWER}" >> "$GITHUB_ENV"
+          echo "SERVICE_NAME=swarmmap-c-${COUNTRY_LOWER}" >> "$GITHUB_ENV"
           echo "SUBDOMAIN=${COUNTRY_LOWER}.${ROOT_DOMAIN}" >> "$GITHUB_ENV"
           echo "GCP_REGION=${GCP_REGION_RAW}" >> "$GITHUB_ENV"
           echo "DOMAIN_METHOD=${DOMAIN_METHOD_RAW}" >> "$GITHUB_ENV"
+          echo "IMAGE_TAG=${IMAGE_TAG_RAW}" >> "$GITHUB_ENV"
           echo "DRY_RUN=${DRY_RUN_RAW}" >> "$GITHUB_ENV"
 
       - name: Google Auth (WIF)
@@ -109,44 +131,57 @@ jobs:
         if: ${{ !inputs.dry_run }}
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
-      - name: Plan / Provision Country Pod (Idempotent)
-        env:
-          BILLING_ACCOUNT_ID: ${{ inputs.billing_account_id }}
+      - name: Plan / Provision Country Pod inside Host Project (Idempotent)
         run: |
           set -euo pipefail
-          echo "Target project: ${PROJECT_ID}"
-          echo "Target region:  ${GCP_REGION}"
-          echo "Target domain:  ${SUBDOMAIN} (${DOMAIN_METHOD})"
-          echo "Dry run:        ${DRY_RUN}"
+          echo "Host project: ${HOST_PROJECT} (single-project model — no 5-project billing cap)"
+          echo "Firestore DB: ${DB_ID} (${GCP_REGION}, single-region)"
+          echo "GCS bucket:   gs://${BUCKET_NAME} (${GCP_REGION}, single-region)"
+          echo "Cloud Run:    ${SERVICE_NAME} (${GCP_REGION}, min=0 max=1 256Mi cpu=1)"
+          echo "Subdomain:    ${SUBDOMAIN} (${DOMAIN_METHOD})"
+          echo "Dry run:      ${DRY_RUN}"
 
           if [[ "$DRY_RUN" == "true" ]]; then
-            echo "[DRY RUN] Would create/verify project ${PROJECT_ID}, single-region Firestore (${GCP_REGION}),"
-            echo "[DRY RUN] GCS media bucket (${PROJECT_ID}-media), Artifact Registry (swarmmap-repo),"
-            echo "[DRY RUN] Cloud Run Always-Free sizing (min=0 max=1 256Mi cpu=1), and ${DOMAIN_METHOD} for ${SUBDOMAIN}."
-            echo "[DRY RUN] Prerequisite reminder: billing project quota bump + Turnstile/email verification before auto-dispatch."
+            echo "[DRY RUN] Would create/verify named Firestore DB ${DB_ID} in ${GCP_REGION},"
+            echo "[DRY RUN] regional GCS bucket gs://${BUCKET_NAME} in ${GCP_REGION} (1d staging + 30d lifecycle),"
+            echo "[DRY RUN] Cloud Run service ${SERVICE_NAME} in ${GCP_REGION} with FIRESTORE_DATABASE_ID=${DB_ID},"
+            echo "[DRY RUN] and ${DOMAIN_METHOD} for ${SUBDOMAIN} (no new GCP project or billing quota bump needed)."
+            echo "[DRY RUN] Estimated idle cost: ~\$0/mo (named DB billed per-op, typically ~\$0.05-\$0.50/mo for small active clubs)."
             exit 0
           fi
 
-          if gcloud projects describe "$PROJECT_ID" --format="value(projectId)" --quiet >/dev/null 2>&1; then
-            echo "Project ${PROJECT_ID} already exists (hard-capped at 1 pod per country); verifying idempotently."
-          else
-            if [[ -z "$BILLING_ACCOUNT_ID" ]]; then
-              echo "::error::billing_account_id is required when creating a new country project"
-              exit 1
-            fi
-            gcloud projects create "$PROJECT_ID" --name="SwarmMap ${COUNTRY_CODE}" --quiet
-            gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT_ID" --quiet
+          if [[ -z "$IMAGE_TAG" ]]; then
+            echo "::error::image_tag is required when dry_run=false"
+            exit 1
           fi
 
-          gcloud services enable run.googleapis.com firestore.googleapis.com storage.googleapis.com artifactregistry.googleapis.com --project="$PROJECT_ID" --quiet
-
-          if ! gcloud firestore databases describe --database='(default)' --project="$PROJECT_ID" --quiet >/dev/null 2>&1; then
-            gcloud firestore databases create --database='(default)' --location="$GCP_REGION" --type=firestore-native --project="$PROJECT_ID" --quiet
+          if ! gcloud firestore databases describe --database="$DB_ID" --project="$HOST_PROJECT" --quiet >/dev/null 2>&1; then
+            gcloud firestore databases create \
+              --database="$DB_ID" \
+              --location="$GCP_REGION" \
+              --type=firestore-native \
+              --project="$HOST_PROJECT" \
+              --quiet
           fi
 
-          if [[ "$DOMAIN_METHOD" == "firebase-hosting" ]]; then
-            gcloud services enable firebase.googleapis.com firebasehosting.googleapis.com --project="$PROJECT_ID" --quiet
-            echo "Firebase Hosting APIs enabled for ${PROJECT_ID}. Attach ${SUBDOMAIN} via Firebase Hosting v1beta1 API."
-          else
-            echo "Ready for Cloud Run domain mapping: ${SUBDOMAIN} in ${GCP_REGION}."
+          if ! gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="$HOST_PROJECT" --quiet >/dev/null 2>&1; then
+            gcloud storage buckets create "gs://${BUCKET_NAME}" \
+              --project="$HOST_PROJECT" \
+              --location="$GCP_REGION" \
+              --uniform-bucket-level-access \
+              --quiet
           fi
+
+          BACKEND_IMG="us-central1-docker.pkg.dev/${HOST_PROJECT}/swarmmap-repo/backend:${IMAGE_TAG}"
+          gcloud run deploy "$SERVICE_NAME" \
+            --project="$HOST_PROJECT" \
+            --region="$GCP_REGION" \
+            --image="$BACKEND_IMG" \
+            --allow-unauthenticated \
+            --min-instances=0 --max-instances=1 \
+            --memory=256Mi --cpu=1 --cpu-throttling \
+            --update-env-vars="^|^GCP_PROJECT_ID=${HOST_PROJECT}|FIRESTORE_DATABASE_ID=${DB_ID}|GCS_BUCKET_NAME=${BUCKET_NAME}|PLATFORM_ADMIN_EMAILS=frank@sfle.ca,frank.currie@gmail.com" \
+            --quiet
+
+          echo "Provisioned ${SERVICE_NAME} (${SUBDOMAIN}) inside ${HOST_PROJECT}."
+          echo "Next: attach ${SUBDOMAIN} via ${DOMAIN_METHOD} and add DNS record in ${DNS_ZONE}."

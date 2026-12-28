@@ -59,12 +59,18 @@ func main() {
 		Endpoint: google.Endpoint,
 	}
 
-	// Initialize Firestore client
-	slog.Info("Initializing Firestore client", "projectID", strings.ReplaceAll(strings.ReplaceAll(projectID, "\n", ""), "\r", "")) // #nosec G706
+	// Initialize Firestore client (supports named single-region DBs for single-project country pods)
+	firestoreDB := strings.TrimSpace(getEnv("FIRESTORE_DATABASE_ID", "(default)"))
+	if firestoreDB == "" {
+		firestoreDB = "(default)"
+	}
+	slog.Info("Initializing Firestore client",
+		"projectID", strings.ReplaceAll(strings.ReplaceAll(projectID, "\n", ""), "\r", ""), // #nosec G706
+		"databaseID", strings.ReplaceAll(strings.ReplaceAll(firestoreDB, "\n", ""), "\r", "")) // #nosec G706
 	if host := os.Getenv("FIRESTORE_EMULATOR_HOST"); host != "" {
 		slog.Info("Using Firestore Emulator", "host", strings.ReplaceAll(strings.ReplaceAll(host, "\n", ""), "\r", "")) // #nosec G706
 	}
-	firestoreClient, err := firestore.NewClient(ctx, projectID)
+	firestoreClient, err := firestore.NewClientWithDatabase(ctx, projectID, firestoreDB)
 	if err != nil {
 		slog.Error("Failed to create Firestore client", "error", err)
 		os.Exit(1)
