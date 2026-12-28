@@ -78,7 +78,10 @@ test.describe('Additional user pathways (non-OAuth)', () => {
     const slugResp = await request.get('/c/qa-club-toronto', {
       maxRedirects: 0,
     });
-    expect([200, 302, 303, 307]).toContain(slugResp.status());
+    expect(slugResp.status()).toBe(302);
+    expect(slugResp.headers().location || '').toMatch(
+      /\/map\?org=qa-club-toronto$/,
+    );
 
     const intakeResp = await request.get(
       '/api/organizations/qa-club-toronto/intake_config',
@@ -103,7 +106,8 @@ test.describe('Additional user pathways (non-OAuth)', () => {
       page.waitForResponse((r) => r.url().includes('/auth/register')),
       page.click('#applicationForm button[type="submit"]'),
     ]);
-    expect(regResp.status()).toBeLessThan(500);
+    expect(regResp.status()).toBe(200);
+    await expect(page.locator('body')).toContainText(/Application Submitted/i);
 
     // Forgot-password form returns non-enumerating confirmation.
     await page.goto('/auth/forgot-password', { waitUntil: 'domcontentloaded' });
@@ -188,6 +192,10 @@ test.describe('Additional user pathways (non-OAuth)', () => {
     await assertNoSevereAxe(sitePage, '/admin');
     const visitsResp = await sitePage.request.get('/api/visits');
     expect(visitsResp.status()).toBe(200);
+    const visitsBody = await visitsResp.json();
+    expect(visitsBody).not.toBeNull();
+    expect(typeof visitsBody).toBe('object');
+    expect(Array.isArray(visitsBody)).toBe(false);
     await siteCtx.close();
   });
 });

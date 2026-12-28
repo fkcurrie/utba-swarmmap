@@ -180,6 +180,8 @@ func ensureEmulatorBucket(ctx context.Context, projectID, bucketName string, opt
 	bucket := storageClient.Bucket(bucketName)
 	if _, err := bucket.Attrs(ctx); err == nil {
 		return nil
+	} else if !errors.Is(err, storage.ErrBucketNotExist) {
+		return err
 	}
 	if err := bucket.Create(ctx, projectID, nil); err != nil {
 		var apiErr *googleapi.Error

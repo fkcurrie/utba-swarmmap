@@ -141,6 +141,11 @@ test.describe('Deep emulator flows', () => {
     await expect(submitBtn).toBeDisabled();
     // Attempt a forced second click and direct submit event while in-flight.
     await submitBtn.click({ force: true }).catch(() => {});
+    await modal.locator('#reportSwarmForm').evaluate((form) => {
+      form.dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
+    });
     await expect.poll(() => prepareCalls, { timeout: 10000 }).toBe(1);
     await page.waitForTimeout(600);
     expect(prepareCalls).toBe(1);
@@ -161,12 +166,15 @@ test.describe('Deep emulator flows', () => {
     await context.setGeolocation({ latitude: 43.6532, longitude: -79.3832 });
 
     const dialogs = [];
-    const dialogHandler = (dialog) => {
+    let releaseDialog;
+    const dialogReady = new Promise((resolve) => {
+      releaseDialog = resolve;
+    });
+    const dialogHandler = async (dialog) => {
       dialogs.push(dialog.message());
-      // Defer accept slightly so response bodies are read before window.location.reload().
-      setTimeout(() => {
-        dialog.accept().catch(() => {});
-      }, 500);
+      // Wait until response bodies have been read before accepting (which triggers reload).
+      await dialogReady;
+      await dialog.accept().catch(() => {});
     };
     page.on('dialog', dialogHandler);
 
@@ -195,18 +203,16 @@ test.describe('Deep emulator flows', () => {
       .poll(
         () =>
           page.locator('#media-viewer').evaluate((el) => ({
-            complete: el.complete,
-            naturalWidth: el.naturalWidth,
+            ready: el.complete && el.naturalWidth > 0,
             src: el.getAttribute('src') || '',
           })),
         { timeout: 10000 },
       )
-      .toMatchObject({ complete: true });
-    const previewDims = await page
+      .toMatchObject({ ready: true });
+    const previewSrc = await page
       .locator('#media-viewer')
-      .evaluate((el) => ({ naturalWidth: el.naturalWidth, src: el.src }));
-    expect(previewDims.naturalWidth).toBeGreaterThan(0);
-    expect(previewDims.src.startsWith('blob:')).toBe(true);
+      .evaluate((el) => el.src);
+    expect(previewSrc.startsWith('blob:')).toBe(true);
     await viewerModal.locator('.btn-close').click();
     await expect(viewerModal).not.toBeVisible();
 
@@ -221,14 +227,20 @@ test.describe('Deep emulator flows', () => {
       if (lng && !lng.value) lng.value = '-79.3832';
     });
 
-    const [prepareResp, confirmResp] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/prepare_swarm')),
-      page.waitForResponse((r) => r.url().includes('/confirm_swarm')),
-      modal.locator('button[type="submit"]').click(),
-    ]);
+    let prepareData;
+    try {
+      const [prepareResp, confirmResp] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/prepare_swarm')),
+        page.waitForResponse((r) => r.url().includes('/confirm_swarm')),
+        modal.locator('button[type="submit"]').click(),
+      ]);
 
-    expect(prepareResp.status()).toBe(200);
-    const prepareData = await prepareResp.json();
+      expect(prepareResp.status()).toBe(200);
+      prepareData = await prepareResp.json();
+      expect(confirmResp.status()).toBe(200);
+    } finally {
+      releaseDialog();
+    }
     expect(Array.isArray(prepareData.mediaURLs)).toBe(true);
     expect(prepareData.mediaURLs).toHaveLength(1);
     uploadedMediaURL = prepareData.mediaURLs[0];
@@ -242,9 +254,6 @@ test.describe('Deep emulator flows', () => {
       '',
     );
 
-    expect(confirmResp.status()).toBe(200);
-    // Do not call confirmResp.json() after reload() starts — Chromium drops the old response body.
-    // Instead assert the swarm doc and media URL directly in Firestore emulator below.
     uploadedSwarmID = prepareData.referenceID;
 
     await expect
@@ -353,30 +362,51 @@ test.describe('Deep emulator flows', () => {
     ]);
     await expect(claimForm).toBeVisible();
 
-    // Concurrent duplicate claim must not 5xx and keeps a single owner.
-    const [dup1, dup2] = await Promise.all([
-      page.request.post('/claim_swarm', {
-        form: { csrf_token: csrf, swarmID: 'qa-swarm-a-claim' },
-        maxRedirects: 0,
-      }),
-      page.request.post('/claim_swarm', {
-        form: { csrf_token: csrf, swarmID: 'qa-swarm-a-claim' },
-        maxRedirects: 0,
-      }),
-    ]);
-    expect(dup1.status()).toBeLessThan(500);
-    expect(dup2.status()).toBeLessThan(500);
-    const afterDup = await (
-      await getFirestoreDoc(request, 'swarms/qa-swarm-a-claim')
-    ).json();
-    expect(afterDup.fields.assignedCollectorID.stringValue).toBe(
-      'qa-collector-a',
-    );
+    // Concurrent claim race across two distinct collectors must yield [303, 409]
+    // and leave exactly one owner in Firestore.
+    const ctxB = await browser.newContext();
+    try {
+      const pageB = await ctxB.newPage();
+      await loginWithPassword(pageB, 'qa-user-promote@example.org');
+      await pageB.goto('/swarmlist', { waitUntil: 'domcontentloaded' });
+      const csrfB = await pageB
+        .locator('form[action="/claim_swarm"]')
+        .filter({
+          has: pageB.locator('input[name="swarmID"][value="qa-swarm-a-claim"]'),
+        })
+        .locator('input[name="csrf_token"]')
+        .inputValue();
 
-    await page.request.post('/unclaim_swarm', {
-      form: { csrf_token: csrf, swarmID: 'qa-swarm-a-claim' },
-      maxRedirects: 0,
-    });
+      const [raceA, raceB] = await Promise.all([
+        page.request.post('/claim_swarm', {
+          form: { csrf_token: csrf, swarmID: 'qa-swarm-a-claim' },
+          maxRedirects: 0,
+        }),
+        pageB.request.post('/claim_swarm', {
+          form: { csrf_token: csrfB, swarmID: 'qa-swarm-a-claim' },
+          maxRedirects: 0,
+        }),
+      ]);
+      expect([raceA.status(), raceB.status()].sort((a, b) => a - b)).toEqual([
+        303, 409,
+      ]);
+      const afterRace = await (
+        await getFirestoreDoc(request, 'swarms/qa-swarm-a-claim')
+      ).json();
+      const winner = afterRace.fields.assignedCollectorID.stringValue;
+      expect(['qa-collector-a', 'qa-user-promote']).toContain(winner);
+
+      const unclaimReq =
+        winner === 'qa-collector-a' ? page.request : pageB.request;
+      const unclaimCsrf = winner === 'qa-collector-a' ? csrf : csrfB;
+      const unclaimResp = await unclaimReq.post('/unclaim_swarm', {
+        form: { csrf_token: unclaimCsrf, swarmID: 'qa-swarm-a-claim' },
+        maxRedirects: 0,
+      });
+      expect(unclaimResp.status()).toBe(303);
+    } finally {
+      await ctxB.close();
+    }
     await ctx.close();
   });
 
@@ -429,11 +459,11 @@ test.describe('Deep emulator flows', () => {
 
     // Render the real uploaded PNG bytes from fake-gcs-server in #media-viewer-modal.
     expect(uploadedMediaURL).not.toBe('');
-    const gcsBytes = await (
-      await request.get(
-        `${GCS_URL}/storage/v1/b/${BUCKET_NAME}/o/${encodeURIComponent(uploadedObjectKey)}?alt=media`,
-      )
-    ).body();
+    const gcsFetchResp = await request.get(
+      `${GCS_URL}/storage/v1/b/${BUCKET_NAME}/o/${encodeURIComponent(uploadedObjectKey)}?alt=media`,
+    );
+    expect(gcsFetchResp.status()).toBe(200);
+    const gcsBytes = await gcsFetchResp.body();
     await page.route(uploadedMediaURL, async (route) => {
       await route.fulfill({
         status: 200,
@@ -452,19 +482,15 @@ test.describe('Deep emulator flows', () => {
       .poll(
         () =>
           page.locator('#media-viewer').evaluate((el) => ({
-            complete: el.complete,
-            naturalWidth: el.naturalWidth,
+            ready: el.complete && el.naturalWidth > 0,
+            src: el.getAttribute('src') || '',
           })),
         { timeout: 10000 },
       )
       .toEqual({
-        complete: true,
-        naturalWidth: expect.any(Number),
+        ready: true,
+        src: uploadedMediaURL,
       });
-    const renderedWidth = await page
-      .locator('#media-viewer')
-      .evaluate((el) => el.naturalWidth);
-    expect(renderedWidth).toBeGreaterThan(0);
     await viewerModal.locator('.btn-close').click();
     await expect(viewerModal).not.toBeVisible();
     await page.unroute(uploadedMediaURL);

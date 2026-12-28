@@ -126,4 +126,23 @@ func TestEnsureEmulatorBucket(t *testing.T) {
 		option.WithEndpoint(failing.URL), option.WithoutAuthentication()); err == nil {
 		t.Fatal("expected 403 error from bucket creation to propagate")
 	}
+
+	// 5. Non-404 error from bucket Attrs surfaces immediately without calling Create.
+	createCalled := false
+	attrsErr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			createCalled = true
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":403,"message":"forbidden"}}`))
+	}))
+	defer attrsErr.Close()
+	if err := ensureEmulatorBucket(ctx, "utba-swarmmap", "utba-swarmmap-media",
+		option.WithEndpoint(attrsErr.URL), option.WithoutAuthentication()); err == nil {
+		t.Fatal("expected 403 error from bucket Attrs to propagate")
+	}
+	if createCalled {
+		t.Fatal("expected Create not to be called after non-404 Attrs error")
+	}
 }
