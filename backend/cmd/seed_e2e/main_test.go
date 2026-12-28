@@ -34,7 +34,7 @@ func TestResolveSeedConfig(t *testing.T) {
 
 func TestBuildSeedFixtures(t *testing.T) {
 	orgs, users, swarms := buildSeedFixtures("hashed", time.Now())
-	if len(orgs) != 2 || len(users) != 5 || len(swarms) != 2 {
+	if len(orgs) != 2 || len(users) != 6 || len(swarms) != 2 {
 		t.Fatalf("unexpected fixture counts: orgs=%d users=%d swarms=%d", len(orgs), len(users), len(swarms))
 	}
 	for _, o := range orgs {
@@ -42,9 +42,13 @@ func TestBuildSeedFixtures(t *testing.T) {
 			t.Fatalf("QA org %s must be verified and marked isTest", o.ID)
 		}
 	}
-	for _, u := range users {
-		if !u.EmailVerified || u.Status != "approved" || u.PasswordHash != "hashed" {
-			t.Fatalf("QA user %s must be verified, approved, and hashed", u.Email)
+	for id, u := range users {
+		wantStatus := "approved"
+		if id == "qa-pending-a" {
+			wantStatus = "pending"
+		}
+		if !u.EmailVerified || u.Status != wantStatus || u.PasswordHash != "hashed" {
+			t.Fatalf("QA user %s must be verified, %s, and hashed (got %+v)", id, wantStatus, u.Status)
 		}
 	}
 }

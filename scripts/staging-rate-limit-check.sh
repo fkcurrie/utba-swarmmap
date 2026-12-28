@@ -13,12 +13,12 @@ READ_TOTAL="${READ_TOTAL:-60}"
 
 echo "=== Bounded rate-limit & read-burst check: ${BASE_URL} ==="
 
-# 1. Verify /login per-IP rate limit engages (expect at least one 429, zero 5xx).
+# 1. Verify /auth/login per-IP rate limit engages (expect at least one 429, zero 5xx).
 GOT_429=0
 GOT_5XX=0
 for _ in $(seq 1 "$LOGIN_BURST"); do
   STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
-    -X POST "${BASE_URL}/login" \
+    -X POST "${BASE_URL}/auth/login" \
     -H "Content-Type: application/x-www-form-urlencoded" \
     --data "email=ratelimit-probe@example.invalid&password=invalid" || echo "000")
   if [ "$STATUS" = "429" ]; then

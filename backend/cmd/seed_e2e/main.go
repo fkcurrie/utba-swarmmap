@@ -110,6 +110,10 @@ func buildSeedFixtures(passwordHash string, now time.Time) ([]models.Organizatio
 			OrgID: "qa-club-b", Email: "qa-collector-b@example.org", Name: "Bob Catcher", Role: "collector",
 			Status: "approved", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
 		},
+		"qa-pending-a": {
+			OrgID: "qa-club-a", Email: "qa-pending-a@example.org", Name: "Pending Catcher", Role: "collector",
+			Status: "pending", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
+		},
 	}
 	swarms := []models.SwarmReport{
 		{
