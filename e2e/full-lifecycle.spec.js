@@ -68,13 +68,17 @@ test.describe('Unmocked multi-role emulator lifecycle', () => {
     await expect(adminBPage.locator('body')).not.toContainText('Alice Catcher');
     await adminBCtx.close();
 
-    // 4. Site admin signs in and opens /platform.
+    // 4. Site admin password session must NOT bypass Google OAuth gate on /platform,
+    //    and can manage users/swarms on /admin.
     const siteCtx = await browser.newContext();
     const sitePage = await siteCtx.newPage();
     await loginWithPassword(sitePage, 'qa-site-admin@example.org', PASSWORD);
-    await sitePage.goto('/platform', { waitUntil: 'domcontentloaded' });
-    await expect(sitePage.locator('body')).toContainText('QA Club Toronto');
-    await expect(sitePage.locator('body')).toContainText('QA Club Cape Town');
+    const platformResp = await sitePage.goto('/platform', {
+      waitUntil: 'domcontentloaded',
+    });
+    expect(platformResp.status()).toBe(403);
+    await sitePage.goto('/admin', { waitUntil: 'domcontentloaded' });
+    await expect(sitePage.locator('body')).toContainText('Admin Toronto');
     await siteCtx.close();
   });
 });

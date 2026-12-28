@@ -149,7 +149,9 @@ test('deployment validation - basic elements and assets', async ({
   // 1. Verify platform landing page (/) has no city-specific map, legend, test clubs, or raw GCP region IDs
   await expect(page).toHaveTitle(/SwarmMap|UTBA Swarm Map/i);
   await expect(page.locator('#findHubBtn')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('a[href="/map"]').first()).toBeVisible();
+  await expect(
+    page.locator('a[href="/map"]').locator('visible=true').first(),
+  ).toBeVisible();
   await expect(page.locator('#map')).toHaveCount(0);
   await expect(page.locator('#legendTitle')).toHaveCount(0);
   const landingText = await page.locator('body').innerText();

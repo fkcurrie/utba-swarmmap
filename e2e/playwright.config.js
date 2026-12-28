@@ -53,7 +53,7 @@ export default defineConfig({
   // Strict zero-flake policy: at most 1 retry; flaky-reporter flags retries.
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 1 : undefined,
-  reporter: [['html', { open: 'never' }], ['./flake-reporter.js']],
+  reporter: [['list'], ['html', { open: 'never' }], ['./flake-reporter.js']],
   use: {
     baseURL:
       process.env.DEPLOYED_URL ||
