@@ -108,6 +108,52 @@
     }
   };
 
+  const slugifyClubName = (name) => {
+    if (typeof name !== 'string') return '';
+    return name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 50)
+      .replace(/-+$/g, '');
+  };
+
+  const HUB_LABELS = {
+    nam: 'Canada',
+    eur: 'Belgium',
+    apj: 'Singapore',
+  };
+
+  const formatCountryHostingSummary = (spec) => {
+    if (!spec || !spec.countryCode) {
+      return {
+        live: false,
+        fallbackPod: 'nam',
+        message: 'Choose your country to see where your club data will live.',
+        canRequestLocal: false,
+      };
+    }
+    const fallbackPod = HUB_LABELS[spec.fallbackPod] ? spec.fallbackPod : 'nam';
+    const hubName = HUB_LABELS[fallbackPod];
+    const countryName = spec.countryName || spec.countryCode;
+    if (spec.live) {
+      return {
+        live: true,
+        fallbackPod,
+        message: `Hosted locally in ${countryName}.`,
+        canRequestLocal: false,
+      };
+    }
+    return {
+      live: false,
+      fallbackPod,
+      message: `No ${countryName} server yet — your club can start on ${hubName} today.`,
+      canRequestLocal: true,
+    };
+  };
+
   return {
     parseProp,
     isSafeMediaURL,
@@ -115,5 +161,7 @@
     formatSpeciesNotice,
     buildClubFeatures,
     geolocationFallbackMessage,
+    slugifyClubName,
+    formatCountryHostingSummary,
   };
 });

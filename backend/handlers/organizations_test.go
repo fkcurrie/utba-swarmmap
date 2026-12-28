@@ -183,6 +183,27 @@ func TestApplyOrganizationAndIntakeConfigAndPlatformStatus(t *testing.T) {
 		t.Fatalf("expected 400 on invalid preferredCountry, got %d", rr.Code)
 	}
 
+	// Unsafe website URL -> 400
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(`{"slug":"bad-site-club","name":"X","preferredCountry":"GB","website":"javascript:alert(1)","contactEmail":"a@b.co","lat":51.5,"lng":-0.1,"radiusKm":20}`)))
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on javascript: website URL, got %d", rr.Code)
+	}
+
+	// Omitted dataRegion auto-resolves from preferredCountry and persists website + requestLocalHosting.
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/organizations/apply", bytes.NewBufferString(`{"slug":"oxford-apiaries","name":"Oxford Apiaries","preferredCountry":"GB","requestLocalHosting":true,"website":"https://oxford-bees.org","contactEmail":"coord@oxford-bees.org","lat":51.75,"lng":-1.25,"radiusKm":30}`)))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("expected 201 when dataRegion auto-resolved from GB, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	var createdOrg models.Organization
+	if err := json.NewDecoder(rr.Body).Decode(&createdOrg); err != nil {
+		t.Fatal(err)
+	}
+	if createdOrg.DataRegion != "eur" || !createdOrg.RequestLocalHosting || createdOrg.Website != "https://oxford-bees.org" {
+		t.Fatalf("unexpected auto-resolved org: %+v", createdOrg)
+	}
+
 	// Pending org intake_config -> 404
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/organizations/berlin-bees/intake_config", nil))

@@ -53,7 +53,7 @@ var countryRegistry = map[string]CountryRegionSpec{
 	"PL": {CountryCode: "PL", CountryName: "Poland", GCPRegion: "europe-central2", FallbackPod: "eur", Subdomain: "pl.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 1},
 	"FI": {CountryCode: "FI", CountryName: "Finland", GCPRegion: "europe-north1", FallbackPod: "eur", Subdomain: "fi.beeswarmmap.org", SupportsNativeDomainMapping: true, Live: false, Tier: 1},
 	"SE": {CountryCode: "SE", CountryName: "Sweden", GCPRegion: "europe-north2", FallbackPod: "eur", Subdomain: "se.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 1},
-	"ZA": {CountryCode: "ZA", CountryName: "South Africa", GCPRegion: "africa-south1", FallbackPod: "eur", Subdomain: "za.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 2},
+	"ZA": {CountryCode: "ZA", CountryName: "South Africa", GCPRegion: "africa-south1", FallbackPod: "eur", Subdomain: "za.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: true, Tier: 2},
 	"IL": {CountryCode: "IL", CountryName: "Israel", GCPRegion: "me-west1", FallbackPod: "eur", Subdomain: "il.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 2},
 	"QA": {CountryCode: "QA", CountryName: "Qatar", GCPRegion: "me-central1", FallbackPod: "eur", Subdomain: "qa.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 2},
 	"SA": {CountryCode: "SA", CountryName: "Saudi Arabia", GCPRegion: "me-central2", FallbackPod: "eur", Subdomain: "sa.beeswarmmap.org", SupportsNativeDomainMapping: false, Live: false, Tier: 2},

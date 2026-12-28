@@ -28,21 +28,23 @@ type IntakeConfig struct {
 
 // Organization models a non-PII tenant record stored in swarmmap-core.
 type Organization struct {
-	ID            string          `firestore:"id" json:"id"`
-	Slug          string          `firestore:"slug" json:"slug"`
-	Name          string          `firestore:"name" json:"name"`
-	OrgType       string          `firestore:"orgType" json:"orgType"`
-	ParentOrgID   string          `firestore:"parentOrgID,omitempty" json:"parentOrgID,omitempty"`
-	Status        string          `firestore:"status" json:"status"` // "pending" | "verified" | "suspended"
-	IsTest           bool            `firestore:"isTest,omitempty" json:"isTest,omitempty"`
-	DataRegion       string          `firestore:"dataRegion" json:"dataRegion"` // "nam" | "eur" | "apj"
-	PreferredCountry string          `firestore:"preferredCountry,omitempty" json:"preferredCountry,omitempty"`
-	DisableGlobalAI  bool            `firestore:"disableGlobalAI,omitempty" json:"disableGlobalAI,omitempty"`
-	DefaultCenter GeoPoint        `firestore:"defaultCenter" json:"defaultCenter"`
-	DefaultZoom   int             `firestore:"defaultZoom" json:"defaultZoom"`
-	Timezone      string          `firestore:"timezone" json:"timezone"`
-	Locale        string          `firestore:"locale" json:"locale"`
-	UnitSystem    string          `firestore:"unitSystem" json:"unitSystem"` // "metric" | "imperial"
+	ID                   string          `firestore:"id" json:"id"`
+	Slug                 string          `firestore:"slug" json:"slug"`
+	Name                 string          `firestore:"name" json:"name"`
+	OrgType              string          `firestore:"orgType" json:"orgType"`
+	ParentOrgID          string          `firestore:"parentOrgID,omitempty" json:"parentOrgID,omitempty"`
+	Status               string          `firestore:"status" json:"status"` // "pending" | "verified" | "suspended"
+	IsTest               bool            `firestore:"isTest,omitempty" json:"isTest,omitempty"`
+	DataRegion           string          `firestore:"dataRegion" json:"dataRegion"` // "nam" | "eur" | "apj"
+	PreferredCountry     string          `firestore:"preferredCountry,omitempty" json:"preferredCountry,omitempty"`
+	RequestLocalHosting  bool            `firestore:"requestLocalHosting,omitempty" json:"requestLocalHosting,omitempty"`
+	Website              string          `firestore:"website,omitempty" json:"website,omitempty"`
+	DisableGlobalAI      bool            `firestore:"disableGlobalAI,omitempty" json:"disableGlobalAI,omitempty"`
+	DefaultCenter        GeoPoint        `firestore:"defaultCenter" json:"defaultCenter"`
+	DefaultZoom          int             `firestore:"defaultZoom" json:"defaultZoom"`
+	Timezone             string          `firestore:"timezone" json:"timezone"`
+	Locale               string          `firestore:"locale" json:"locale"`
+	UnitSystem           string          `firestore:"unitSystem" json:"unitSystem"` // "metric" | "imperial"
 	RetentionDays        int             `firestore:"retentionDays" json:"retentionDays"`
 	ShareAnonymisedStats *bool           `firestore:"shareAnonymisedStats,omitempty" json:"shareAnonymisedStats,omitempty"`
 	ServiceArea          ServiceArea     `firestore:"serviceArea" json:"serviceArea"`

@@ -161,21 +161,23 @@ func (h *Handlers) RoutePreviewHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type applyOrganizationRequest struct {
-	Slug             string              `json:"slug"`
-	Name             string              `json:"name"`
-	OrgType          string              `json:"orgType"`
-	DataRegion       string              `json:"dataRegion"`
-	PreferredCountry string              `json:"preferredCountry"`
-	DisableGlobalAI  bool                `json:"disableGlobalAI"`
-	ContactEmail     string              `json:"contactEmail"`
-	Lat              float64             `json:"lat"`
-	Lng              float64             `json:"lng"`
-	RadiusKm         float64             `json:"radiusKm"`
-	Timezone         string              `json:"timezone"`
-	Locale           string              `json:"locale"`
-	UnitSystem       string              `json:"unitSystem"`
-	IntakeConfig     models.IntakeConfig `json:"intakeConfig"`
-	TurnstileToken   string              `json:"turnstileToken"`
+	Slug                string              `json:"slug"`
+	Name                string              `json:"name"`
+	OrgType             string              `json:"orgType"`
+	DataRegion          string              `json:"dataRegion"`
+	PreferredCountry    string              `json:"preferredCountry"`
+	RequestLocalHosting bool                `json:"requestLocalHosting"`
+	Website             string              `json:"website"`
+	DisableGlobalAI     bool                `json:"disableGlobalAI"`
+	ContactEmail        string              `json:"contactEmail"`
+	Lat                 float64             `json:"lat"`
+	Lng                 float64             `json:"lng"`
+	RadiusKm            float64             `json:"radiusKm"`
+	Timezone            string              `json:"timezone"`
+	Locale              string              `json:"locale"`
+	UnitSystem          string              `json:"unitSystem"`
+	IntakeConfig        models.IntakeConfig `json:"intakeConfig"`
+	TurnstileToken      string              `json:"turnstileToken"`
 }
 
 // ApplyOrganizationHandler accepts a public onboarding request for a new club/organisation
@@ -215,15 +217,31 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 		h.jsonError(w, "Invalid organisation name", http.StatusBadRequest)
 		return
 	}
-	region := strings.ToLower(strings.TrimSpace(req.DataRegion))
-	if !allowedRegions[region] {
-		h.jsonError(w, "Invalid dataRegion (must be nam, eur, or apj)", http.StatusBadRequest)
-		return
-	}
 	preferredCountry := strings.ToUpper(strings.TrimSpace(req.PreferredCountry))
 	if preferredCountry != "" && !countryCodeRegex.MatchString(preferredCountry) {
 		h.jsonError(w, "Invalid preferredCountry (must be a 2-letter ISO code)", http.StatusBadRequest)
 		return
+	}
+	region := strings.ToLower(strings.TrimSpace(req.DataRegion))
+	if region == "" && preferredCountry != "" {
+		spec, _ := orgs.ResolveCountryResidency(preferredCountry)
+		region = spec.FallbackPod
+	}
+	if !allowedRegions[region] {
+		h.jsonError(w, "Invalid dataRegion (must be nam, eur, or apj)", http.StatusBadRequest)
+		return
+	}
+	website := strings.TrimSpace(req.Website)
+	if website != "" {
+		if len(website) > 200 {
+			h.jsonError(w, "Invalid website URL (max 200 characters)", http.StatusBadRequest)
+			return
+		}
+		parsedURL, urlErr := url.Parse(website)
+		if urlErr != nil || (parsedURL.Scheme != "https" && parsedURL.Scheme != "http") || parsedURL.Host == "" {
+			h.jsonError(w, "Invalid website URL (must start with https:// or http://)", http.StatusBadRequest)
+			return
+		}
 	}
 	addr, err := mail.ParseAddress(strings.TrimSpace(req.ContactEmail))
 	if err != nil || addr.Address == "" {
@@ -267,20 +285,22 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	org := models.Organization{
-		ID:            "org-" + uuid.NewString(),
-		Slug:          slug,
-		Name:          name,
-		OrgType:       orgType,
-		Status:           "pending",
-		DataRegion:       region,
-		PreferredCountry: preferredCountry,
-		DisableGlobalAI:  req.DisableGlobalAI,
-		DefaultCenter: models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
-		DefaultZoom:   11,
-		Timezone:      tz,
-		Locale:        locale,
-		UnitSystem:    unitSystem,
-		RetentionDays: 30,
+		ID:                  "org-" + uuid.NewString(),
+		Slug:                slug,
+		Name:                name,
+		OrgType:             orgType,
+		Status:              "pending",
+		DataRegion:          region,
+		PreferredCountry:    preferredCountry,
+		RequestLocalHosting: req.RequestLocalHosting,
+		Website:             website,
+		DisableGlobalAI:     req.DisableGlobalAI,
+		DefaultCenter:       models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
+		DefaultZoom:         11,
+		Timezone:            tz,
+		Locale:              locale,
+		UnitSystem:          unitSystem,
+		RetentionDays:       30,
 		ServiceArea: models.ServiceArea{
 			Type:     "radius",
 			Center:   models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
