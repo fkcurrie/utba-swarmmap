@@ -40,11 +40,12 @@ document.addEventListener('DOMContentLoaded', function () {
       window.MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/liberty';
 
     try {
+      const isNarrowViewport = window.innerWidth < 640;
       map = new mapLib.Map({
         container: 'map',
         style: styleURL,
-        center: [-79.3832, 43.6532],
-        zoom: 11,
+        center: [0, 20],
+        zoom: isNarrowViewport ? 0.9 : 1.4,
         cooperativeGestures: true,
       });
     } catch (e) {
@@ -339,14 +340,79 @@ document.addEventListener('DOMContentLoaded', function () {
         map.getCanvas().style.cursor = '';
       });
 
+      // Established clubs/associations source and pin layer (non-PII verified registry)
+      map.addSource('clubs', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+
+      map.addLayer({
+        id: 'club-pins',
+        type: 'circle',
+        source: 'clubs',
+        paint: {
+          'circle-color': '#0f5132',
+          'circle-radius': 8,
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#fbc531',
+        },
+      });
+
+      map.on('click', 'club-pins', (e) => {
+        const coordinates = e.features[0].geometry.coordinates.slice();
+        const club = e.features[0].properties || {};
+        while (Math.abs(e.lngLat.lng - coordinates[0]) > 180) {
+          coordinates[0] += e.lngLat.lng > coordinates[0] ? 360 : -360;
+        }
+        const popupContent = document.createElement('div');
+        popupContent.className = 'p-1';
+        const title = document.createElement('strong');
+        title.textContent = club.name || 'Beekeeping club';
+        popupContent.appendChild(title);
+
+        const metaParts = [];
+        if (club.preferredCountry) {
+          metaParts.push(String(club.preferredCountry).toUpperCase());
+        } else if (club.dataRegion) {
+          metaParts.push(String(club.dataRegion).toUpperCase());
+        }
+        if (club.radiusKm) {
+          metaParts.push(`${club.radiusKm} km area`);
+        }
+        if (metaParts.length > 0) {
+          const meta = document.createElement('div');
+          meta.className = 'small text-muted mt-1';
+          meta.textContent = metaParts.join(' · ');
+          popupContent.appendChild(meta);
+        }
+
+        const badge = document.createElement('div');
+        badge.className = 'small fw-bold text-success mt-1';
+        badge.textContent = club.orgType || 'Club';
+        popupContent.appendChild(badge);
+
+        new mapLib.Popup()
+          .setLngLat(coordinates)
+          .setDOMContent(popupContent)
+          .addTo(map);
+      });
+
+      map.on('mouseenter', 'club-pins', () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', 'club-pins', () => {
+        map.getCanvas().style.cursor = '';
+      });
+
       fetchSwarms();
+      fetchClubs();
     });
 
     // Map click for reporting
     map.on('click', async (e) => {
-      // Don't trigger if clicking on a cluster or point
+      // Don't trigger if clicking on a cluster, swarm point, or club pin
       const features = map.queryRenderedFeatures(e.point, {
-        layers: ['clusters', 'unclustered-point'],
+        layers: ['clusters', 'unclustered-point', 'club-pins'],
       });
       if (features.length > 0) return;
 
@@ -513,11 +579,59 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   };
 
+  // Fetch and plot verified, non-test beekeeping clubs/associations
+  const fetchClubs = async () => {
+    if (!map || !map.getSource('clubs')) return;
+    try {
+      const response = await fetch('/api/organizations');
+      if (!response.ok) return;
+      const orgs = await response.json();
+      if (!Array.isArray(orgs)) return;
+      const features = orgs
+        .filter((org) => {
+          const lat = org && org.defaultCenter && org.defaultCenter.lat;
+          const lng = org && org.defaultCenter && org.defaultCenter.lng;
+          return (
+            typeof lat === 'number' &&
+            typeof lng === 'number' &&
+            lat >= -90 &&
+            lat <= 90 &&
+            lng >= -180 &&
+            lng <= 180
+          );
+        })
+        .map((org) => ({
+          type: 'Feature',
+          geometry: {
+            type: 'Point',
+            coordinates: [org.defaultCenter.lng, org.defaultCenter.lat],
+          },
+          properties: {
+            name: org.name || '',
+            orgType: org.orgType || 'Club',
+            preferredCountry: org.preferredCountry || '',
+            dataRegion: org.dataRegion || '',
+            radiusKm:
+              org.serviceArea && org.serviceArea.radiusKm
+                ? org.serviceArea.radiusKm
+                : '',
+          },
+        }));
+      map.getSource('clubs').setData({
+        type: 'FeatureCollection',
+        features,
+      });
+    } catch (err) {
+      console.warn('Could not load clubs for map:', err);
+    }
+  };
+
   // Hook up map controls
   const btnRefresh = document.getElementById('btnRefresh');
   if (btnRefresh) {
     btnRefresh.addEventListener('click', () => {
       fetchSwarms(true);
+      fetchClubs();
     });
   }
 
