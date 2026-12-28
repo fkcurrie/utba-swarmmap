@@ -149,9 +149,17 @@ func main() {
 
 	// Initialize AI Service via Google Gen AI SDK (Vertex AI backend, ADC credentials)
 	var aiService handlers.AIService
+	var speciesClassifier handlers.SpeciesClassifier
 	geminiProjectID := getEnv("GEMINI_PROJECT_ID", "gca-gke-2025")
 	geminiModel := getEnv("GEMINI_MODEL", "gemini-4-neon")
+	geminiVisionModel := getEnv("GEMINI_VISION_MODEL", geminiModel)
 	geminiLocation := getEnv("GEMINI_LOCATION", "global")
+	speciesDailyCap := 200
+	if rawCap := strings.TrimSpace(os.Getenv("MAX_AI_SPECIES_CHECKS_PER_DAY")); rawCap != "" {
+		if parsed, parseErr := strconv.Atoi(rawCap); parseErr == nil && parsed > 0 {
+			speciesDailyCap = parsed
+		}
+	}
 
 	aiClient, err := genai.NewClient(ctx, &genai.ClientConfig{
 		Backend:  genai.BackendVertexAI,
@@ -159,13 +167,17 @@ func main() {
 		Location: geminiLocation,
 	})
 	if err != nil {
-		slog.Warn("Failed to initialize Vertex AI Gemini client, AI interpretation will be disabled", "error", err)
+		slog.Warn("Failed to initialize Vertex AI Gemini client, AI features will be disabled", "error", err)
 	} else {
 		aiService = &handlers.VertexAIService{
 			Client: aiClient,
 			Model:  geminiModel,
 		}
-		slog.Info("Vertex AI Gemini service initialized", "project", geminiProjectID, "model", geminiModel, "location", geminiLocation)
+		speciesClassifier = &handlers.VertexSpeciesClassifier{
+			Client: aiClient,
+			Model:  geminiVisionModel,
+		}
+		slog.Info("Vertex AI Gemini service initialized", "project", geminiProjectID, "model", geminiModel, "visionModel", geminiVisionModel, "location", geminiLocation)
 	}
 
 	siteCfg := models.DefaultSiteConfig()
@@ -248,6 +260,8 @@ func main() {
 		LocationService:     locationService,
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
 		AIService:           aiService,
+		SpeciesClassifier:   speciesClassifier,
+		SpeciesDailyCap:     handlers.NewDailyAICounter(speciesDailyCap),
 		GoogleOAuthConfig:   googleOAuthConfig,
 		SessionSigner:       sessionSigner,
 		TurnstileVerifier:   turnstileVerifier,
@@ -339,6 +353,8 @@ func main() {
 	mux.Handle("POST /confirm_swarm", swarmSubmitLimiter(http.HandlerFunc(h.ConfirmSwarmHandler)))
 	uploadSignLimiter := handlers.NewRateLimitMiddleware(20, time.Minute)
 	mux.Handle("POST /api/uploads/sign", uploadSignLimiter(http.HandlerFunc(h.SignUploadHandler)))
+	mediaClassifyLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)
+	mux.Handle("POST /api/media/classify", mediaClassifyLimiter(http.HandlerFunc(h.ClassifyMediaHandler)))
 	mux.HandleFunc("POST /demo/generate_sample_data", h.RequireAuth(h.VerifyTokenVersion(h.RequireRole("site_admin", h.VerifyCSRF(http.HandlerFunc(h.GenerateSampleDataHandler))))).ServeHTTP)
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
 	feedbackLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)

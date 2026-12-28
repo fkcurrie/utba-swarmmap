@@ -32,6 +32,8 @@ type Handlers struct {
 	LocationService     LocationService
 	GitHubService       GitHubService
 	AIService           AIService
+	SpeciesClassifier   SpeciesClassifier
+	SpeciesDailyCap     *DailyAICounter
 	GoogleOAuthConfig   *oauth2.Config
 	SessionSigner       *SessionSigner
 	TurnstileVerifier   TurnstileVerifier
