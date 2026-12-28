@@ -320,6 +320,7 @@ func main() {
 	mux.HandleFunc("GET /{$}", h.IndexHandler)
 	mux.HandleFunc("GET /map", h.MapHandler)
 	mux.HandleFunc("GET /about", h.AboutHandler)
+	mux.HandleFunc("GET /changelog", h.ChangelogHandler)
 	mux.HandleFunc("GET /terms", h.TermsHandler)
 	mux.HandleFunc("GET /privacy", h.PrivacyHandler)
 	mux.HandleFunc("GET /c/{slug}", h.OrgSlugRedirectHandler)
