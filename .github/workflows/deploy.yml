@@ -249,8 +249,8 @@ jobs:
 
       - name: Install Playwright Browsers
         run: |
-          sudo npx playwright install-deps chromium
-          npx playwright install chromium
+          sudo npx playwright install-deps chromium webkit
+          npx playwright install chromium webkit
 
       - name: Post-Deployment Validation
         id: validation
