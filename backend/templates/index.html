@@ -172,47 +172,101 @@
                         <div class="col-12">
                             <label for="orgName" class="form-label fw-bold small text-uppercase">Club or association name</label>
                             <input type="text" class="form-control" id="orgName" required maxlength="120" placeholder="e.g. Cotswolds Beekeepers Association">
+                            <div class="d-flex align-items-center justify-content-between mt-1 small text-muted">
+                                <span>Web address: <code id="orgSlugPreview">beeswarmmap.org/c/your-club</code></span>
+                                <button type="button" id="orgSlugEditToggle" class="btn btn-link btn-sm p-0 text-decoration-underline">Edit</button>
+                            </div>
+                            <div id="orgSlugEditRow" class="mt-2" style="display: none;">
+                                <label for="orgSlug" class="form-label small fw-bold mb-1">Short web address</label>
+                                <input type="text" class="form-control form-control-sm" id="orgSlug" required pattern="[a-z0-9][a-z0-9\-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
+                            </div>
                         </div>
-                        <div class="col-md-7">
-                            <label for="orgSlug" class="form-label fw-bold small text-uppercase">Short web address</label>
-                            <input type="text" class="form-control" id="orgSlug" required pattern="[a-z0-9][a-z0-9\-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
-                        </div>
-                        <div class="col-md-5">
-                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Hosting region</label>
-                            <select id="orgRegion" class="form-select" required>
-                                <option value="nam">Canada (ca.beeswarmmap.org)</option>
-                                <option value="eur">Belgium (be.beeswarmmap.org)</option>
-                                <option value="apj">Singapore (sg.beeswarmmap.org)</option>
+
+                        <div class="col-12">
+                            <label for="orgCountrySelect" class="form-label fw-bold small text-uppercase">Country</label>
+                            <select id="orgCountrySelect" class="form-select" required>
+                                <option value="">Choose your country…</option>
+                                <option value="CA" data-fallback="nam" data-live="true">Canada</option>
+                                <option value="BE" data-fallback="eur" data-live="true">Belgium</option>
+                                <option value="SG" data-fallback="apj" data-live="true">Singapore</option>
+                                <option value="ZA" data-fallback="eur" data-live="true">South Africa</option>
+                                <option value="GB" data-fallback="eur" data-live="false">United Kingdom</option>
+                                <option value="US" data-fallback="nam" data-live="false">United States</option>
+                                <option value="AU" data-fallback="apj" data-live="false">Australia</option>
+                                <option value="NZ" data-fallback="apj" data-live="false">New Zealand</option>
+                                <option value="OTHER" data-fallback="nam" data-live="false">Other country…</option>
                             </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="orgCountry" class="form-label fw-bold small text-uppercase">Country code (optional)</label>
-                            <input type="text" class="form-control" id="orgCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="e.g. GB, AU or US">
-                            <div class="form-text small">Two letters, such as GB, AU or US, to request local hosting.</div>
-                        </div>
-                        <div class="col-md-6 d-flex align-items-center">
-                            <div class="form-check mt-md-3">
-                                <input class="form-check-input" type="checkbox" id="orgDisableGlobalAI">
-                                <label class="form-check-label small" for="orgDisableGlobalAI">
-                                    Keep photo checks inside this country
+                            <input type="hidden" id="orgRegion" value="nam">
+                            <div id="orgCountryCustomRow" class="mt-2" style="display: none;">
+                                <label for="orgCountryCustom" class="form-label small fw-bold mb-1">Two-letter country code</label>
+                                <input type="text" class="form-control form-control-sm" id="orgCountryCustom" maxlength="2" pattern="[A-Za-z]{2}" placeholder="e.g. IE, PT or KE">
+                            </div>
+                            <div id="orgHostingSummary" class="alert alert-light border small mt-2 mb-0 py-2 px-3" role="status" aria-live="polite">
+                                Choose your country to see where your club data will live.
+                            </div>
+                            <div id="orgRequestLocalRow" class="form-check mt-2" style="display: none;">
+                                <input class="form-check-input" type="checkbox" id="orgRequestLocalHosting">
+                                <label class="form-check-label small" id="orgRequestLocalLabel" for="orgRequestLocalHosting">
+                                    Request local hosting in this country
                                 </label>
                             </div>
                         </div>
+
                         <div class="col-12">
+                            <label for="orgCitySearch" class="form-label fw-bold small text-uppercase">Coverage area (city or town)</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" id="orgCitySearch" placeholder="e.g. Oxford, Toronto or Cape Town">
+                                <button type="button" id="orgCityLookupBtn" class="btn btn-outline-secondary">Find</button>
+                                <button type="button" id="orgUseLocationBtn" class="btn btn-outline-secondary" title="Use my current location" aria-label="Use my current location">
+                                    <i class="fa-solid fa-location-crosshairs"></i>
+                                </button>
+                            </div>
+                            <div id="orgLocationStatus" class="form-text small" role="status" aria-live="polite">Search a city or tap the crosshair button to set your club's centre.</div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                <span class="small text-muted fw-bold">Radius:</span>
+                                <button type="button" class="btn btn-outline-secondary btn-sm org-radius-preset" data-radius="15">15 km</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm org-radius-preset" data-radius="30">30 km</button>
+                                <button type="button" class="btn btn-dark btn-sm org-radius-preset active" data-radius="50">50 km</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm org-radius-preset" data-radius="100">100 km</button>
+                            </div>
+                            <details class="mt-2" id="orgAdvancedCoords">
+                                <summary class="small text-muted" style="cursor: pointer;">Advanced: enter coordinates or custom radius</summary>
+                                <div class="row g-2 mt-1">
+                                    <div class="col-4">
+                                        <label for="orgLat" class="form-label small mb-1">Latitude</label>
+                                        <input type="number" step="any" min="-90" max="90" class="form-control form-control-sm" id="orgLat" required value="0">
+                                    </div>
+                                    <div class="col-4">
+                                        <label for="orgLng" class="form-label small mb-1">Longitude</label>
+                                        <input type="number" step="any" min="-180" max="180" class="form-control form-control-sm" id="orgLng" required value="0">
+                                    </div>
+                                    <div class="col-4">
+                                        <label for="orgRadius" class="form-label small mb-1">Radius (km)</label>
+                                        <input type="number" min="1" max="1000" class="form-control form-control-sm" id="orgRadius" required value="50">
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+
+                        <div class="col-md-6">
                             <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator email</label>
                             <input type="email" class="form-control" id="orgEmail" required placeholder="swarm@yourclub.org">
                         </div>
-                        <div class="col-md-4">
-                            <label for="orgLat" class="form-label fw-bold small text-uppercase">Latitude</label>
-                            <input type="number" step="any" min="-90" max="90" class="form-control" id="orgLat" required value="0">
+                        <div class="col-md-6">
+                            <label for="orgWebsite" class="form-label fw-bold small text-uppercase">Club website (optional)</label>
+                            <input type="url" class="form-control" id="orgWebsite" maxlength="200" placeholder="https://yourclub.org">
                         </div>
-                        <div class="col-md-4">
-                            <label for="orgLng" class="form-label fw-bold small text-uppercase">Longitude</label>
-                            <input type="number" step="any" min="-180" max="180" class="form-control" id="orgLng" required value="0">
-                        </div>
-                        <div class="col-md-4">
-                            <label for="orgRadius" class="form-label fw-bold small text-uppercase">Radius (km)</label>
-                            <input type="number" min="1" max="1000" class="form-control" id="orgRadius" required value="50">
+
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="orgDisableGlobalAI">
+                                <label class="form-check-label small fw-bold" for="orgDisableGlobalAI">
+                                    Turn off automatic photo checks
+                                </label>
+                                <div class="form-text small mt-0">
+                                    Best left on &mdash; it spots likely wasp or hornet nests before a volunteer drives out. Turn off if photos must stay strictly inside your country.
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div id="applyOrgStatus" class="alert mt-3 mb-0 small" style="display: none;" role="status"></div>
@@ -296,23 +350,248 @@
         var form = document.getElementById('applyOrgForm');
         var statusEl = document.getElementById('applyOrgStatus');
         var submitBtn = document.getElementById('applyOrgSubmitBtn');
+        var nameInput = document.getElementById('orgName');
+        var slugInput = document.getElementById('orgSlug');
+        var slugPreview = document.getElementById('orgSlugPreview');
+        var slugEditToggle = document.getElementById('orgSlugEditToggle');
+        var slugEditRow = document.getElementById('orgSlugEditRow');
+        var countrySelect = document.getElementById('orgCountrySelect');
+        var countryCustomRow = document.getElementById('orgCountryCustomRow');
+        var countryCustom = document.getElementById('orgCountryCustom');
+        var regionHidden = document.getElementById('orgRegion');
+        var hostingSummary = document.getElementById('orgHostingSummary');
+        var requestLocalRow = document.getElementById('orgRequestLocalRow');
+        var requestLocalCheckbox = document.getElementById('orgRequestLocalHosting');
+        var requestLocalLabel = document.getElementById('orgRequestLocalLabel');
+        var citySearch = document.getElementById('orgCitySearch');
+        var cityLookupBtn = document.getElementById('orgCityLookupBtn');
+        var useLocationBtn = document.getElementById('orgUseLocationBtn');
+        var locationStatus = document.getElementById('orgLocationStatus');
+        var latInput = document.getElementById('orgLat');
+        var lngInput = document.getElementById('orgLng');
+        var radiusInput = document.getElementById('orgRadius');
+        var radiusButtons = document.querySelectorAll('.org-radius-preset');
+        var slugEditedManually = false;
+        var countrySpecsByCode = {};
+
         if (!form || !statusEl || !submitBtn) return;
+
+        // helpers.js loads in footer.html (after this inline script), so look up SwarmMapHelpers at call time.
+        var slugify = function (val) {
+            var helpers = globalThis.SwarmMapHelpers;
+            if (helpers && helpers.slugifyClubName) {
+                return helpers.slugifyClubName(val);
+            }
+            return String(val || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+        };
+        var updateSlugPreview = function () {
+            var val = slugInput.value.trim().toLowerCase();
+            slugPreview.textContent = 'beeswarmmap.org/c/' + (val || 'your-club');
+        };
+        nameInput.addEventListener('input', function () {
+            if (!slugEditedManually) {
+                slugInput.value = slugify(nameInput.value);
+                updateSlugPreview();
+            }
+        });
+        slugInput.addEventListener('input', function () {
+            slugEditedManually = true;
+            updateSlugPreview();
+        });
+        slugEditToggle.addEventListener('click', function () {
+            var open = slugEditRow.style.display === 'none';
+            slugEditRow.style.display = open ? 'block' : 'none';
+            slugEditToggle.textContent = open ? 'Done' : 'Edit';
+            if (open) slugInput.focus();
+        });
+        slugInput.addEventListener('invalid', function () {
+            slugEditRow.style.display = 'block';
+            slugEditToggle.textContent = 'Done';
+        });
+        [latInput, lngInput, radiusInput].forEach(function (el) {
+            el.addEventListener('invalid', function () {
+                var adv = document.getElementById('orgAdvancedCoords');
+                if (adv) adv.open = true;
+            });
+        });
+
+        var updateHostingUI = function () {
+            var code = countrySelect.value;
+            if (code === 'OTHER') {
+                countryCustomRow.style.display = 'block';
+                var customCode = countryCustom.value.trim().toUpperCase();
+                regionHidden.value = 'nam';
+                hostingSummary.textContent = customCode
+                    ? 'No ' + customCode + ' server yet — your club can start on Canada today.'
+                    : 'Enter your two-letter country code to request local hosting.';
+                requestLocalRow.style.display = 'block';
+                requestLocalLabel.textContent = customCode
+                    ? 'Request local hosting in ' + customCode
+                    : 'Request local hosting in this country';
+                return;
+            }
+            countryCustomRow.style.display = 'none';
+            var opt = countrySelect.options[countrySelect.selectedIndex];
+            var spec = countrySpecsByCode[code] || (opt && code ? {
+                countryCode: code,
+                countryName: opt.textContent,
+                fallbackPod: opt.getAttribute('data-fallback') || 'nam',
+                live: opt.getAttribute('data-live') === 'true',
+            } : null);
+            var helpers = globalThis.SwarmMapHelpers;
+            var fallbackSummary = (function () {
+                if (!spec || !spec.countryCode) {
+                    return { live: false, fallbackPod: 'nam', message: 'Choose your country to see where your club data will live.', canRequestLocal: false };
+                }
+                var hubLabels = { nam: 'Canada', eur: 'Belgium', apj: 'Singapore' };
+                var pod = hubLabels[spec.fallbackPod] ? spec.fallbackPod : 'nam';
+                var name = spec.countryName || spec.countryCode;
+                if (spec.live) {
+                    return { live: true, fallbackPod: pod, message: 'Hosted locally in ' + name + '.', canRequestLocal: false };
+                }
+                return { live: false, fallbackPod: pod, message: 'No ' + name + ' server yet — your club can start on ' + hubLabels[pod] + ' today.', canRequestLocal: true };
+            })();
+            var summary = helpers && helpers.formatCountryHostingSummary
+                ? helpers.formatCountryHostingSummary(spec)
+                : fallbackSummary;
+            regionHidden.value = summary.fallbackPod;
+            hostingSummary.textContent = summary.message;
+            hostingSummary.className = summary.live
+                ? 'alert alert-success border small mt-2 mb-0 py-2 px-3'
+                : 'alert alert-light border small mt-2 mb-0 py-2 px-3';
+            if (summary.canRequestLocal) {
+                requestLocalRow.style.display = 'block';
+                requestLocalLabel.textContent = 'Request local hosting in ' + ((spec && spec.countryName) || code);
+            } else {
+                requestLocalRow.style.display = 'none';
+                requestLocalCheckbox.checked = false;
+            }
+        };
+        countrySelect.addEventListener('change', updateHostingUI);
+        countryCustom.addEventListener('input', updateHostingUI);
+
+        fetch('/api/residency/countries')
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (specs) {
+                if (!Array.isArray(specs) || specs.length === 0) return;
+                specs.sort(function (a, b) {
+                    if (Boolean(a.live) !== Boolean(b.live)) return a.live ? -1 : 1;
+                    return String(a.countryName || a.countryCode).localeCompare(String(b.countryName || b.countryCode));
+                });
+                var current = countrySelect.value;
+                countrySelect.textContent = '';
+                var placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = 'Choose your country…';
+                countrySelect.appendChild(placeholder);
+                specs.forEach(function (spec) {
+                    countrySpecsByCode[spec.countryCode] = spec;
+                    var option = document.createElement('option');
+                    option.value = spec.countryCode;
+                    option.textContent = (spec.countryName || spec.countryCode) + (spec.live ? ' (local server live)' : '');
+                    option.setAttribute('data-fallback', spec.fallbackPod || 'nam');
+                    option.setAttribute('data-live', spec.live ? 'true' : 'false');
+                    countrySelect.appendChild(option);
+                });
+                var otherOpt = document.createElement('option');
+                otherOpt.value = 'OTHER';
+                otherOpt.textContent = 'Other country…';
+                countrySelect.appendChild(otherOpt);
+                if (current) countrySelect.value = current;
+                updateHostingUI();
+            })
+            .catch(function () {});
+
+        var syncRadiusButtons = function (val) {
+            radiusButtons.forEach(function (btn) {
+                var active = btn.getAttribute('data-radius') === String(val);
+                btn.className = active
+                    ? 'btn btn-dark btn-sm org-radius-preset active'
+                    : 'btn btn-outline-secondary btn-sm org-radius-preset';
+            });
+        };
+        radiusButtons.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                radiusInput.value = btn.getAttribute('data-radius');
+                syncRadiusButtons(radiusInput.value);
+            });
+        });
+        radiusInput.addEventListener('input', function () {
+            syncRadiusButtons(radiusInput.value);
+        });
+
+        cityLookupBtn.addEventListener('click', async function () {
+            var q = citySearch.value.trim();
+            if (!q) {
+                locationStatus.textContent = 'Enter a city or town name first.';
+                return;
+            }
+            cityLookupBtn.disabled = true;
+            locationStatus.textContent = 'Searching for location…';
+            try {
+                var resp = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
+                var items = await resp.json();
+                if (Array.isArray(items) && items.length > 0) {
+                    latInput.value = Number(items[0].lat).toFixed(4);
+                    lngInput.value = Number(items[0].lon).toFixed(4);
+                    locationStatus.textContent = 'Set centre to ' + (items[0].display_name || q) + '.';
+                } else {
+                    locationStatus.textContent = 'City not found. Try another name or use Advanced coordinates.';
+                }
+            } catch (err) {
+                locationStatus.textContent = 'Location search is unavailable right now. Use Advanced coordinates below.';
+            } finally {
+                cityLookupBtn.disabled = false;
+            }
+        });
+
+        useLocationBtn.addEventListener('click', function () {
+            if (!navigator.geolocation) {
+                locationStatus.textContent = 'Location is unavailable in this browser.';
+                return;
+            }
+            useLocationBtn.disabled = true;
+            locationStatus.textContent = 'Getting your location…';
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    latInput.value = pos.coords.latitude.toFixed(4);
+                    lngInput.value = pos.coords.longitude.toFixed(4);
+                    locationStatus.textContent = 'Centre set from your current location.';
+                    useLocationBtn.disabled = false;
+                },
+                function () {
+                    locationStatus.textContent = 'Location permission declined. Search a city or use Advanced coordinates.';
+                    useLocationBtn.disabled = false;
+                },
+                { timeout: 8000 },
+            );
+        });
 
         form.addEventListener('submit', async function (event) {
             event.preventDefault();
             statusEl.style.display = 'none';
             submitBtn.disabled = true;
 
+            if (!slugInput.value.trim()) {
+                slugInput.value = slugify(nameInput.value);
+                updateSlugPreview();
+            }
+            var selectedCountry = countrySelect.value === 'OTHER'
+                ? countryCustom.value.trim().toUpperCase()
+                : countrySelect.value.trim().toUpperCase();
+
             var payload = {
-                name: document.getElementById('orgName').value.trim(),
-                slug: document.getElementById('orgSlug').value.trim().toLowerCase(),
-                dataRegion: document.getElementById('orgRegion').value,
-                preferredCountry: document.getElementById('orgCountry').value.trim().toUpperCase(),
+                name: nameInput.value.trim(),
+                slug: slugInput.value.trim().toLowerCase(),
+                dataRegion: regionHidden.value || 'nam',
+                preferredCountry: selectedCountry,
+                requestLocalHosting: requestLocalRow.style.display !== 'none' && requestLocalCheckbox.checked,
+                website: document.getElementById('orgWebsite').value.trim(),
                 disableGlobalAI: document.getElementById('orgDisableGlobalAI').checked,
                 contactEmail: document.getElementById('orgEmail').value.trim(),
-                lat: parseFloat(document.getElementById('orgLat').value),
-                lng: parseFloat(document.getElementById('orgLng').value),
-                radiusKm: parseFloat(document.getElementById('orgRadius').value),
+                lat: parseFloat(latInput.value),
+                lng: parseFloat(lngInput.value),
+                radiusKm: parseFloat(radiusInput.value),
             };
 
             try {
@@ -332,6 +611,10 @@
                         (body.slug || payload.slug) +
                         ') is waiting for review.';
                     form.reset();
+                    slugEditedManually = false;
+                    updateSlugPreview();
+                    syncRadiusButtons('50');
+                    updateHostingUI();
                 } else {
                     statusEl.className = 'alert alert-danger mt-3 mb-0 small';
                     statusEl.textContent =

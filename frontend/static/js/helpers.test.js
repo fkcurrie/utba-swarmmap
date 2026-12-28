@@ -9,6 +9,8 @@ const {
   formatSpeciesNotice,
   buildClubFeatures,
   geolocationFallbackMessage,
+  slugifyClubName,
+  formatCountryHostingSummary,
 } = require('./helpers.js');
 
 test('parseProp handles arrays, JSON strings, and invalid input', () => {
@@ -91,6 +93,40 @@ test('geolocationFallbackMessage returns actionable plain-English prompts', () =
   assert.match(geolocationFallbackMessage(1), /permission denied/i);
   assert.match(geolocationFallbackMessage(2), /Could not determine/i);
   assert.match(geolocationFallbackMessage(3), /timed out/i);
+});
+
+test('slugifyClubName creates clean URL slugs and strips accents', () => {
+  assert.equal(
+    slugifyClubName('Cotswolds Beekeepers Association'),
+    'cotswolds-beekeepers-association',
+  );
+  assert.equal(slugifyClubName('Apiculteurs Québec!'), 'apiculteurs-quebec');
+  assert.equal(slugifyClubName('  ---  '), '');
+  assert.equal(slugifyClubName('A'.repeat(80)).length, 50);
+  assert.equal(slugifyClubName(null), '');
+});
+
+test('formatCountryHostingSummary distinguishes live and interim hubs', () => {
+  const live = formatCountryHostingSummary({
+    countryCode: 'ZA',
+    countryName: 'South Africa',
+    fallbackPod: 'eur',
+    live: true,
+  });
+  assert.equal(live.live, true);
+  assert.equal(live.canRequestLocal, false);
+  assert.match(live.message, /Hosted locally in South Africa/i);
+
+  const interim = formatCountryHostingSummary({
+    countryCode: 'GB',
+    countryName: 'United Kingdom',
+    fallbackPod: 'eur',
+    live: false,
+  });
+  assert.equal(interim.live, false);
+  assert.equal(interim.fallbackPod, 'eur');
+  assert.equal(interim.canRequestLocal, true);
+  assert.match(interim.message, /Belgium/i);
 });
 
 test('isVideoMediaURL handles V4 signed URLs, blob fragments, and misleading filenames', () => {

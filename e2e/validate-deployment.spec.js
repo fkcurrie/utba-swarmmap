@@ -212,14 +212,22 @@ test('deployment validation - basic elements and assets', async ({
   const applyModal = page.locator('#applyOrgModal');
   await expect(applyModal).toBeVisible({ timeout: 15000 });
   await applyModal.locator('#orgName').fill('Smoke Test Apiaries');
-  await applyModal.locator('#orgSlug').fill('smoke-test-apiaries');
-  await applyModal.locator('#orgRegion').selectOption('eur');
-  await applyModal.locator('#orgCountry').fill('gb');
+  await expect(applyModal.locator('#orgSlugPreview')).toContainText(
+    'beeswarmmap.org/c/smoke-test-apiaries',
+  );
+  await applyModal.locator('#orgCountrySelect').selectOption('GB');
+  await expect(applyModal.locator('#orgHostingSummary')).toContainText(
+    /Belgium/i,
+  );
+  await expect(applyModal.locator('#orgRequestLocalHosting')).toBeVisible();
+  await applyModal.locator('#orgRequestLocalHosting').check();
   await applyModal.locator('#orgDisableGlobalAI').check();
   await applyModal.locator('#orgEmail').fill('smoke@example.org');
+  await applyModal.locator('#orgWebsite').fill('https://smoke-bees.org');
+  await applyModal.locator('.org-radius-preset[data-radius="30"]').click();
+  await applyModal.locator('#orgAdvancedCoords summary').click();
   await applyModal.locator('#orgLat').fill('51.5074');
   await applyModal.locator('#orgLng').fill('-0.1278');
-  await applyModal.locator('#orgRadius').fill('30');
   await applyModal.locator('#applyOrgSubmitBtn').click();
   await expect(applyModal.locator('#applyOrgStatus')).toContainText(
     /waiting for review/i,
@@ -229,7 +237,10 @@ test('deployment validation - basic elements and assets', async ({
     slug: 'smoke-test-apiaries',
     dataRegion: 'eur',
     preferredCountry: 'GB',
+    requestLocalHosting: true,
+    website: 'https://smoke-bees.org',
     disableGlobalAI: true,
+    radiusKm: 30,
   });
   await page.unroute('**/api/organizations/apply');
   await applyModal.locator('.btn-close').click();

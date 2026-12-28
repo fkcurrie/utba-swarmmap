@@ -28,7 +28,7 @@ func TestResolveCountryResidency(t *testing.T) {
 	}
 
 	za, ok := ResolveCountryResidency("ZA")
-	if !ok || za.Live || za.GCPRegion != "africa-south1" || za.DomainMethod() != "firebase-hosting" || za.Tier != 2 {
+	if !ok || !za.Live || za.GCPRegion != "africa-south1" || za.DomainMethod() != "firebase-hosting" || za.Tier != 2 {
 		t.Fatalf("unexpected ZA spec: %+v (ok=%v)", za, ok)
 	}
 
