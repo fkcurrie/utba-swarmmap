@@ -31,14 +31,9 @@ func (h *Handlers) SwarmListHandler(w http.ResponseWriter, r *http.Request) {
 		swarms[i].CapturedMediaURLs = h.signMediaURLs(swarms[i].CapturedMediaURLs, now)
 	}
 
-	err = h.Templates.ExecuteTemplate(w, "swarmlist.html", map[string]interface{}{
-		"Title":             "Swarm List",
-		"Swarms":            swarms,
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	data := h.baseTemplateData("Swarm List", session)
+	data["Swarms"] = swarms
+	err = h.Templates.ExecuteTemplate(w, "swarmlist.html", data)
 	if err != nil {
 		slog.Error("Error executing swarm list template", "error", err)
 		http.Error(w, "Failed to render swarm list", http.StatusInternalServerError)
@@ -55,14 +50,7 @@ func (h *Handlers) CollectorsMapHandler(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	data := map[string]interface{}{
-		"Title":             "Collectors Map",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-	}
+	data := h.baseTemplateData("Collectors Map", session)
 
 	err := h.Templates.ExecuteTemplate(w, "collectors_map.html", data)
 	if err != nil {

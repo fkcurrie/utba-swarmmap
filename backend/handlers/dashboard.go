@@ -107,20 +107,14 @@ func (h *Handlers) DashboardHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err = h.Templates.ExecuteTemplate(w, "dashboard.html", map[string]interface{}{
-		"Title":              "Dashboard",
-		"Version":            h.Version,
-		"BuildDate":          h.BuildDate,
-		"User":               session,
-		"AvailableSwarms":    availableSwarms,
-		"AssignedSwarms":     assignedSwarms,
-		"TeamSwarms":         teamSwarms,
-		"DispatchOptions":    dispatchOptions,
-		"ShowCollectorAdmin": showCollectorAdmin,
-		"ShowSiteAdmin":      showSiteAdmin,
-		"FrontendAssetsURL":  h.FrontendAssetsURL,
-		"MapboxToken":        h.MapboxToken,
-	})
+	data := h.baseTemplateData("Dashboard", session)
+	data["AvailableSwarms"] = availableSwarms
+	data["AssignedSwarms"] = assignedSwarms
+	data["TeamSwarms"] = teamSwarms
+	data["DispatchOptions"] = dispatchOptions
+	data["ShowCollectorAdmin"] = showCollectorAdmin
+	data["ShowSiteAdmin"] = showSiteAdmin
+	err = h.Templates.ExecuteTemplate(w, "dashboard.html", data)
 	if err != nil {
 		slog.Error("Error executing dashboard template", "error", err)
 		http.Error(w, "Failed to parse dashboard template", http.StatusInternalServerError)

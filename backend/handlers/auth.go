@@ -20,12 +20,7 @@ import (
 
 // LoginPageHandler renders the login page.
 func (h *Handlers) LoginPageHandler(w http.ResponseWriter, _ *http.Request) {
-	err := h.Templates.ExecuteTemplate(w, "login.html", map[string]interface{}{
-		"Title":             "Login",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	err := h.Templates.ExecuteTemplate(w, "login.html", h.baseTemplateData("Login", nil))
 	if err != nil {
 		slog.Error("Error rendering login page", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -35,12 +30,7 @@ func (h *Handlers) LoginPageHandler(w http.ResponseWriter, _ *http.Request) {
 
 // RegisterPageHandler renders the registration page.
 func (h *Handlers) RegisterPageHandler(w http.ResponseWriter, _ *http.Request) {
-	err := h.Templates.ExecuteTemplate(w, "register.html", map[string]interface{}{
-		"Title":             "Register",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	err := h.Templates.ExecuteTemplate(w, "register.html", h.baseTemplateData("Register", nil))
 	if err != nil {
 		slog.Error("Error rendering register page", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -265,13 +255,9 @@ func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *Handlers) renderLoginPageWithError(w http.ResponseWriter, errorMsg string) {
-	err := h.Templates.ExecuteTemplate(w, "login.html", map[string]interface{}{
-		"Title":             "Login",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"Error":             errorMsg,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	data := h.baseTemplateData("Login", nil)
+	data["Error"] = errorMsg
+	err := h.Templates.ExecuteTemplate(w, "login.html", data)
 	if err != nil {
 		slog.Error("Error rendering login page with error", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -280,13 +266,9 @@ func (h *Handlers) renderLoginPageWithError(w http.ResponseWriter, errorMsg stri
 }
 
 func (h *Handlers) renderRegisterPageWithError(w http.ResponseWriter, errorMsg string) {
-	err := h.Templates.ExecuteTemplate(w, "register.html", map[string]interface{}{
-		"Title":             "Register",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"Error":             errorMsg,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	data := h.baseTemplateData("Register", nil)
+	data["Error"] = errorMsg
+	err := h.Templates.ExecuteTemplate(w, "register.html", data)
 	if err != nil {
 		slog.Error("Error rendering register page with error", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -295,13 +277,9 @@ func (h *Handlers) renderRegisterPageWithError(w http.ResponseWriter, errorMsg s
 }
 
 func (h *Handlers) renderMessagePage(w http.ResponseWriter, title, message string) {
-	err := h.Templates.ExecuteTemplate(w, "message.html", map[string]interface{}{
-		"Title":             title,
-		"Message":           message,
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	data := h.baseTemplateData(title, nil)
+	data["Message"] = message
+	err := h.Templates.ExecuteTemplate(w, "message.html", data)
 	if err != nil {
 		slog.Error("Error rendering message page", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -310,12 +288,9 @@ func (h *Handlers) renderMessagePage(w http.ResponseWriter, title, message strin
 }
 
 func (h *Handlers) showPendingApprovalPage(w http.ResponseWriter, name string) {
-	err := h.Templates.ExecuteTemplate(w, "pending-approval.html", map[string]interface{}{
-		"Name":              name,
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-	})
+	data := h.baseTemplateData("Pending Approval", nil)
+	data["Name"] = name
+	err := h.Templates.ExecuteTemplate(w, "pending-approval.html", data)
 	if err != nil {
 		slog.Error("Error rendering pending approval page", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -348,12 +323,7 @@ func (h *Handlers) GoogleLoginHandler(w http.ResponseWriter, r *http.Request) {
 // ForgotPasswordHandler handles password reset requests.
 func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		err := h.Templates.ExecuteTemplate(w, "forgot-password.html", map[string]interface{}{
-			"Title":             "Forgot Password",
-			"Version":           h.Version,
-			"BuildDate":         h.BuildDate,
-			"FrontendAssetsURL": h.FrontendAssetsURL,
-		})
+		err := h.Templates.ExecuteTemplate(w, "forgot-password.html", h.baseTemplateData("Forgot Password", nil))
 		if err != nil {
 			slog.Error("Error rendering forgot-password page", "error", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -406,13 +376,9 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if r.Method == http.MethodGet {
-		err := h.Templates.ExecuteTemplate(w, "reset-password.html", map[string]interface{}{
-			"Title":             "Reset Password",
-			"Version":           h.Version,
-			"BuildDate":         h.BuildDate,
-			"Token":             token,
-			"FrontendAssetsURL": h.FrontendAssetsURL,
-		})
+		data := h.baseTemplateData("Reset Password", nil)
+		data["Token"] = token
+		err := h.Templates.ExecuteTemplate(w, "reset-password.html", data)
 		if err != nil {
 			slog.Error("Error rendering reset-password page", "error", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -439,14 +405,10 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if len(password) < 8 {
-		err := h.Templates.ExecuteTemplate(w, "reset-password.html", map[string]interface{}{
-			"Title":             "Reset Password",
-			"Version":           h.Version,
-			"BuildDate":         h.BuildDate,
-			"Token":             token,
-			"Error":             "Password must be at least 8 characters long",
-			"FrontendAssetsURL": h.FrontendAssetsURL,
-		})
+		data := h.baseTemplateData("Reset Password", nil)
+		data["Token"] = token
+		data["Error"] = "Password must be at least 8 characters long"
+		err := h.Templates.ExecuteTemplate(w, "reset-password.html", data)
 		if err != nil {
 			slog.Error("Error rendering reset-password page with error", "error", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)

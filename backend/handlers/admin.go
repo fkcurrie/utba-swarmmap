@@ -74,20 +74,14 @@ func (h *Handlers) AdminHandler(w http.ResponseWriter, r *http.Request) {
 		visits = make(map[string]int)
 	}
 
-	err = h.Templates.ExecuteTemplate(w, "admin.html", map[string]interface{}{
-		"Title":             "Admin Dashboard",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"PendingUsers":      pendingUsers,
-		"AllUsers":          allUsers,
-		"AllSwarms":         allSwarms,
-		"ReportedSwarms":    reportedSwarms,
-		"CapturedSwarms":    capturedSwarms,
-		"VisitCounts":       visits,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-	})
+	data := h.baseTemplateData("Admin Dashboard", session)
+	data["PendingUsers"] = pendingUsers
+	data["AllUsers"] = allUsers
+	data["AllSwarms"] = allSwarms
+	data["ReportedSwarms"] = reportedSwarms
+	data["CapturedSwarms"] = capturedSwarms
+	data["VisitCounts"] = visits
+	err = h.Templates.ExecuteTemplate(w, "admin.html", data)
 	if err != nil {
 		slog.Error("Error executing admin template", "error", err)
 		http.Error(w, "Failed to parse admin template", http.StatusInternalServerError)
@@ -326,16 +320,10 @@ func (h *Handlers) CollectorAdminHandler(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	err = h.Templates.ExecuteTemplate(w, "collector_admin.html", map[string]interface{}{
-		"Title":             "Collector Admin",
-		"Version":           h.Version,
-		"BuildDate":         h.BuildDate,
-		"User":              session,
-		"PendingUsers":      pendingUsers,
-		"AllCollectors":     allCollectors,
-		"FrontendAssetsURL": h.FrontendAssetsURL,
-		"MapboxToken":       h.MapboxToken,
-	})
+	data := h.baseTemplateData("Collector Admin", session)
+	data["PendingUsers"] = pendingUsers
+	data["AllCollectors"] = allCollectors
+	err = h.Templates.ExecuteTemplate(w, "collector_admin.html", data)
 	if err != nil {
 		slog.Error("Error executing collector admin template", "error", err)
 		http.Error(w, "Failed to parse collector admin template", http.StatusInternalServerError)
