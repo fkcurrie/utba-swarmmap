@@ -245,7 +245,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -304,10 +304,24 @@ jobs:
           docker compose logs
           exit 1
 
+      - name: Set up Go for E2E Seeder
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Seed Firestore Emulator for Multi-Role E2E
+        working-directory: backend
+        env:
+          FIRESTORE_EMULATOR_HOST: localhost:8081
+          GCP_PROJECT_ID: utba-swarmmap
+        run: go run ./cmd/seed_e2e
+
       - name: Run Playwright tests
         run: npx playwright test -c e2e/playwright.config.js
         env:
           DEPLOYED_URL: http://localhost:8085
+          E2E_EMULATOR_FULL: 'true'
 
       - name: Upload Playwright Report
         if: always()
