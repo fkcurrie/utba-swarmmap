@@ -182,7 +182,7 @@ func (h *Handlers) ClassifyMediaHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxSpeciesPhotoBytes)
-	if err := r.ParseMultipartForm(maxSpeciesPhotoBytes); err != nil {
+	if err := r.ParseMultipartForm(maxSpeciesPhotoBytes); err != nil { // #nosec G120 -- body bounded by http.MaxBytesReader above
 		h.jsonError(w, "Invalid upload payload", http.StatusBadRequest)
 		return
 	}
