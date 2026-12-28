@@ -3,44 +3,58 @@
 
 <div class="container mt-5 pt-5 pb-5">
     <div class="row justify-content-center">
-        <div class="col-lg-8">
-            <div class="d-flex align-items-center justify-content-between mb-4">
-                <div>
-                    <h1 class="h2 fw-bold mb-1">About</h1>
-                    <p class="text-muted mb-0">Release history and recent improvements.</p>
-                </div>
-                <span class="badge bg-warning text-dark fs-6 px-3 py-2">v{{.Version}}</span>
-            </div>
+        <div class="col-lg-7">
+            <h1 class="h2 fw-bold mb-3">About {{if .Site}}{{.Site.AppName}}{{else}}Bee Swarm Map{{end}}</h1>
+            <p class="lead mb-4">
+                A free, community-run tool that helps people who spot a honeybee swarm reach a trained local collector quickly.
+            </p>
+            <p class="mb-5">
+                It started as a volunteer project built by a beekeeper in Toronto to cut out the back-and-forth phone calls, stale lists, and misrouted reports that slow down swarm collection.
+            </p>
 
-            {{range .MonthGroups}}
-            <section class="mb-4">
-                <h2 class="h5 fw-bold border-bottom pb-2 mb-3">{{.Month}}</h2>
-                {{range .Entries}}
-                <div class="card border-0 shadow-sm mb-3">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="fw-bold">{{.Title}}</span>
-                            <span class="small text-muted">v{{.Version}} &bull; {{.Date}}</span>
-                        </div>
-                        <span class="badge bg-light text-dark border mb-2">{{.Category}}</span>
-                        <p class="mb-0 text-muted small">{{.Description}}</p>
-                    </div>
-                </div>
-                {{end}}
+            <section class="mb-5">
+                <h2 class="h4 fw-bold border-bottom pb-2 mb-3">How it works</h2>
+                <ol class="ps-3 mb-0">
+                    <li class="mb-2"><strong>Report a swarm.</strong> Anyone can drop a pin on the map, add a brief note, and upload a photo or short video.</li>
+                    <li class="mb-2"><strong>Match with a local club.</strong> The report goes straight to the beekeeping club covering that area so a volunteer collector can claim it or be assigned.</li>
+                    <li><strong>Collect and rehome.</strong> Only authorised local collectors see exact addresses and contact details, helping keep both the bees and the caller safe.</li>
+                </ol>
             </section>
-            {{else}}
-            <p class="text-muted">No release notes published yet.</p>
-            {{end}}
+
+            <section class="mb-5">
+                <h2 class="h4 fw-bold border-bottom pb-2 mb-3">Privacy and where data lives</h2>
+                <p class="mb-2">
+                    Each club's reports, members, and contact details stay strictly separated from other clubs. Public maps only show anonymised pins and general club coverage areas.
+                </p>
+                <p class="mb-2">
+                    Contact details and uploaded videos are scheduled for deletion or anonymisation after a club's retention period (30 days by default). Clubs can also turn off automatic photo checks if they prefer photos never to leave their hosting region.
+                </p>
+                <p class="mb-0">
+                    Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Use</a> for the full details.
+                </p>
+            </section>
+
+            <section class="mb-5">
+                <h2 class="h4 fw-bold border-bottom pb-2 mb-3">Free and open source</h2>
+                <p class="mb-2">
+                    Hosting is free for local beekeeping clubs and associations. If a club would rather run its own copy, the source code and deployment instructions are open on GitHub.
+                </p>
+                <p class="mb-0">
+                    See the <a href="https://github.com/fkcurrie/utba-swarmmap/blob/main/docs/self-hosting.md">self-hosting guide</a> or browse the <a href="https://github.com/fkcurrie/utba-swarmmap">source repository</a>.
+                </p>
+            </section>
+
+            <section class="mb-4">
+                <h2 class="h4 fw-bold border-bottom pb-2 mb-3">Get in touch</h2>
+                <p class="mb-2">
+                    Questions, bug reports, or help setting up your club? Email <a href="mailto:{{if and .Site .Site.ContactEmail}}{{.Site.ContactEmail}}{{else}}contact@beeswarmmap.org{{end}}">{{if and .Site .Site.ContactEmail}}{{.Site.ContactEmail}}{{else}}contact@beeswarmmap.org{{end}}</a>, use the Feedback button in the menu, or open an issue on GitHub.
+                </p>
+                <p class="text-muted small mb-0">
+                    Recent changes are listed in the <a href="/changelog">changelog</a>.
+                </p>
+            </section>
         </div>
     </div>
 </div>
-
-<script>
-    try {
-        localStorage.setItem('swarmmap_seen_version', '{{.Version}}');
-    } catch {
-        // Ignore storage errors in private browsing.
-    }
-</script>
 
 {{template "footer.html" .}}

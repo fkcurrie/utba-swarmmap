@@ -17,7 +17,7 @@
                     <a href="/login?role=site_admin">Admin sign-in</a>
                 {{end}}
                 <br>
-                {{if .Version}}<span>{{.Version}}</span>{{end}}
+                {{if .Version}}<a href="/changelog">{{.Version}}</a>{{else}}<a href="/changelog">Changelog</a>{{end}}
                 {{if .BuildDate}}<span> &middot; Updated {{.BuildDate}}</span>{{end}}
             </p>
         </div>
@@ -55,18 +55,5 @@
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="{{if .FrontendAssetsURL}}{{.FrontendAssetsURL}}{{end}}/static/js/helpers.js"></script>
     <script src="{{if .FrontendAssetsURL}}{{.FrontendAssetsURL}}{{end}}/static/js/main.js"></script>
-    <script>
-        (function () {
-            var badge = document.getElementById('whatsNewBadge');
-            if (!badge || !window.APP_VERSION || window.APP_VERSION === 'dev') return;
-            try {
-                if (localStorage.getItem('swarmmap_seen_version') !== window.APP_VERSION) {
-                    badge.style.display = 'inline-block';
-                }
-            } catch (e) {
-                // Ignore storage errors.
-            }
-        })();
-    </script>
 </body>
 </html>

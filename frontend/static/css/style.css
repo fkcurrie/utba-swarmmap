@@ -12,6 +12,10 @@
   --bg-white: #fff;
   --text-color: #2f3640;
   --text-muted: #596575;
+  --bs-link-color: #0a58ca;
+  --bs-link-color-rgb: 10, 88, 202;
+  --bs-link-hover-color: #084298;
+  --bs-link-hover-color-rgb: 8, 66, 152;
   --success-color: #4cd137;
   --danger-color: #e84118;
   --warning-color: #fbc531;

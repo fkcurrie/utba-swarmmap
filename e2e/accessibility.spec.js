@@ -2,7 +2,15 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const PUBLIC_ROUTES = ['/', '/map', '/login', '/privacy', '/terms', '/about'];
+const PUBLIC_ROUTES = [
+  '/',
+  '/map',
+  '/login',
+  '/privacy',
+  '/terms',
+  '/about',
+  '/changelog',
+];
 
 test.describe('Accessibility (WCAG 2.1 AA) and CSP checks', () => {
   for (const route of PUBLIC_ROUTES) {

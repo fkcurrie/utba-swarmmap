@@ -1,16 +1,37 @@
 [
   {
-    "version": "0.6.0",
+    "version": "1.2.0",
+    "date": "2026-12-28",
+    "category": "Platform",
+    "title": "Dedicated About and Changelog pages",
+    "description": "Replaced the changelog-only About page with a plain-English overview of how Bee Swarm Map works, and moved release notes to /changelog linked from the version number in the footer."
+  },
+  {
+    "version": "1.2.0",
+    "date": "2026-12-28",
+    "category": "Reliability",
+    "title": "Double-submit protection and video preview fixes",
+    "description": "Prevented duplicate swarm reports on slow mobile connections, fixed video playback for signed upload URLs, and improved accessibility contrast across collector and club admin views."
+  },
+  {
+    "version": "1.2.0",
+    "date": "2026-12-28",
+    "category": "Docs",
+    "title": "Self-hosting guide and comparison table",
+    "description": "Published a self-hosting guide covering local emulators and hybrid deployments, with a side-by-side comparison on the home page."
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-27",
+    "category": "Features",
+    "title": "Wasp check and club dispatch",
+    "description": "Added an optional pre-submit photo check to spot likely wasp or hornet nests before a volunteer sets out, plus direct admin-to-collector assignment."
+  },
+  {
+    "version": "1.0.0",
     "date": "2026-12-27",
     "category": "Security",
     "title": "Stronger input and upload protections",
-    "description": "Hardened swarm reporting, map popups, media validation, and account security."
-  },
-  {
-    "version": "0.6.0",
-    "date": "2026-12-27",
-    "category": "Platform",
-    "title": "Release notes and About page",
-    "description": "Added an About page showing release highlights grouped by month alongside the running version."
+    "description": "Hardened swarm reporting, map popups, media validation, club isolation, and account security across regional deployments."
   }
 ]
