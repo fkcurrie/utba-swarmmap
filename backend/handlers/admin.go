@@ -282,6 +282,7 @@ func (h *Handlers) PromoteUserHandler(w http.ResponseWriter, r *http.Request) {
 
 	updates := []firestore.Update{
 		{Path: "role", Value: newRole},
+		{Path: "token_version", Value: target.TokenVersion + 1},
 	}
 	if err := h.Store.UpdateUser(r.Context(), userID, updates); err != nil {
 		slog.Error("Failed to promote user", "error", err, "userID", h.sanitize(userID), "newRole", h.sanitize(newRole)) // #nosec G706

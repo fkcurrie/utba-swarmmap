@@ -186,11 +186,24 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get contact information (optional)
-	reporterName := r.FormValue("reporterName")
-	reporterEmail := r.FormValue("reporterEmail")
-	reporterPhone := r.FormValue("reporterPhone")
-	reporterSessionID := r.FormValue("reporterSessionId")
+	// Get contact information (optional) with strict length bounds.
+	reporterName := strings.TrimSpace(r.FormValue("reporterName"))
+	reporterEmail := strings.TrimSpace(r.FormValue("reporterEmail"))
+	reporterPhone := strings.TrimSpace(r.FormValue("reporterPhone"))
+	if len(description) > 2000 || len(nearestIntersection) > 200 ||
+		len(reporterName) > 120 || len(reporterEmail) > 254 || len(reporterPhone) > 40 {
+		h.jsonError(w, "One or more fields exceed the maximum allowed length", http.StatusBadRequest)
+		return
+	}
+	// Derive reporterSessionID strictly from the HttpOnly cookie so callers cannot
+	// inject fake reports into another visitor's session.
+	reporterSessionID := ""
+	if cookie, cookieErr := r.Cookie("reporter_session"); cookieErr == nil {
+		v := strings.TrimSpace(cookie.Value)
+		if v != "" && v != "null" && v != "undefined" && len(v) <= 64 {
+			reporterSessionID = v
+		}
+	}
 	mediaURLs := make([]string, 0, len(r.Form["mediaURLs"]))
 	for _, rawURL := range r.Form["mediaURLs"] {
 		if err := validateMediaURL(rawURL, h.BucketName, swarmID); err != nil {

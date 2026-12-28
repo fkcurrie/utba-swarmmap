@@ -60,6 +60,29 @@ func (h *Handlers) OrgSlugRedirectHandler(w http.ResponseWriter, r *http.Request
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
+// PublicOrganization omits coordinator PII (contactEmail) from public directory responses.
+type PublicOrganization struct {
+	ID               string              `json:"id"`
+	Slug             string              `json:"slug"`
+	Name             string              `json:"name"`
+	OrgType          string              `json:"orgType"`
+	Status           string              `json:"status"`
+	IsTest           bool                `json:"isTest,omitempty"`
+	DataRegion       string              `json:"dataRegion"`
+	PreferredCountry string              `json:"preferredCountry,omitempty"`
+	DisableGlobalAI  bool                `json:"disableGlobalAI,omitempty"`
+	DefaultCenter    models.GeoPoint     `json:"defaultCenter"`
+	DefaultZoom      int                 `json:"defaultZoom"`
+	Timezone         string              `json:"timezone"`
+	Locale           string              `json:"locale"`
+	UnitSystem       string              `json:"unitSystem"`
+	RetentionDays    int                 `json:"retentionDays"`
+	ServiceArea      models.ServiceArea  `json:"serviceArea"`
+	FeatureFlags     map[string]bool     `json:"featureFlags,omitempty"`
+	IntakeConfig     models.IntakeConfig `json:"intakeConfig,omitempty"`
+	SchemaVersion    int                 `json:"schemaVersion"`
+}
+
 // ListOrganizationsHandler returns verified non-PII organizations.
 func (h *Handlers) ListOrganizationsHandler(w http.ResponseWriter, r *http.Request) {
 	if h.OrgStore == nil {
@@ -72,10 +95,30 @@ func (h *Handlers) ListOrganizationsHandler(w http.ResponseWriter, r *http.Reque
 		h.jsonError(w, "Failed to list organizations", http.StatusInternalServerError)
 		return
 	}
-	verified := make([]models.Organization, 0, len(all))
+	verified := make([]PublicOrganization, 0, len(all))
 	for _, org := range all {
 		if org.Status == "verified" && !org.IsTest {
-			verified = append(verified, org)
+			verified = append(verified, PublicOrganization{
+				ID:               org.ID,
+				Slug:             org.Slug,
+				Name:             org.Name,
+				OrgType:          org.OrgType,
+				Status:           org.Status,
+				IsTest:           org.IsTest,
+				DataRegion:       org.DataRegion,
+				PreferredCountry: org.PreferredCountry,
+				DisableGlobalAI:  org.DisableGlobalAI,
+				DefaultCenter:    org.DefaultCenter,
+				DefaultZoom:      org.DefaultZoom,
+				Timezone:         org.Timezone,
+				Locale:           org.Locale,
+				UnitSystem:       org.UnitSystem,
+				RetentionDays:    org.RetentionDays,
+				ServiceArea:      org.ServiceArea,
+				FeatureFlags:     org.FeatureFlags,
+				IntakeConfig:     org.IntakeConfig,
+				SchemaVersion:    org.SchemaVersion,
+			})
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
