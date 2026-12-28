@@ -1,0 +1,20 @@
+{
+  "name": "bee-swarm-map-docs",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "sync": "node scripts/sync-docs.mjs",
+    "dev": "node scripts/sync-docs.mjs && astro dev",
+    "build": "node scripts/sync-docs.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.4"
+  },
+  "overrides": {
+    "domutils": "^4.1.0",
+    "sharp": "^0.35.5"
+  }
+}
