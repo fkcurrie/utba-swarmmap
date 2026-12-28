@@ -1,0 +1,115 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Staging QA (5-Device Matrix + Gemini Explorer)
+
+on:
+  workflow_run:
+    workflows: ['Deploy to Cloud Run']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: 'Staging URL to test'
+        required: false
+        type: string
+        default: 'https://staging.beeswarmmap.org'
+      image_tag:
+        description: 'Image tag or commit SHA under test'
+        required: false
+        type: string
+        default: ''
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  staging-qa:
+    name: Full Device Matrix, Bounded Load & Gemini QA
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Install Playwright Browsers (Chromium + WebKit)
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Run 5-Device Playwright Matrix Against Staging
+        id: pw
+        env:
+          DEPLOYED_URL: ${{ inputs.staging_url || 'https://staging.beeswarmmap.org' }}
+          FULL_DEVICE_MATRIX: 'true'
+          E2E_EMULATOR_FULL: ${{ secrets.QA_ADMIN_B_PASSWORD != '' && 'true' || 'false' }}
+        run: npx playwright test -c e2e/playwright.config.js
+
+      - name: Run Bounded Rate-Limit & Read-Burst Check
+        env:
+          STAGING_URL: ${{ inputs.staging_url || 'https://staging.beeswarmmap.org' }}
+        run: |
+          chmod +x scripts/staging-rate-limit-check.sh
+          ./scripts/staging-rate-limit-check.sh "$STAGING_URL"
+
+      - name: Run Gemini Exploratory QA (Double-Check Pass 2 on CRITICAL/HIGH)
+        id: gemini
+        env:
+          STAGING_URL: ${{ inputs.staging_url || 'https://staging.beeswarmmap.org' }}
+          IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha || github.sha }}
+          GEMINI_QA_MODEL: ${{ vars.GEMINI_QA_MODEL || 'gemini-4-neon' }}
+          GEMINI_PROJECT_ID: ${{ vars.GEMINI_PROJECT_ID || 'gca-gke-2025' }}
+          GEMINI_LOCATION: ${{ vars.GEMINI_LOCATION || 'global' }}
+          QA_OUT_DIR: qa-artifacts
+        run: |
+          node scripts/gemini-qa/run.mjs
+          BLOCKING=$(node -e "const r = JSON.parse(require('fs').readFileSync('qa-artifacts/qa-report.json','utf8')); console.log(r.counts.confirmedBlocking || 0);")
+          echo "blocking=${BLOCKING}" >> "$GITHUB_OUTPUT"
+          if [ "$BLOCKING" -gt 0 ]; then
+            echo "::error::Gemini QA confirmed ${BLOCKING} CRITICAL/HIGH blocking finding(s)."
+          fi
+
+      - name: Upload QA Report & Playwright Artefacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: staging-qa-report
+          path: |
+            qa-artifacts/
+            playwright-report/
+          retention-days: 30
+
+      - name: Open or Update Deduplicated QA Issue
+        if: always() && hashFiles('qa-artifacts/qa-report.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BLOCKING: ${{ steps.gemini.outputs.blocking || '0' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          EXISTING=$(gh issue list --label qa-report --state open --limit 1 --json number --jq '.[0].number // empty')
+          BODY="$(cat qa-artifacts/qa-report.md)"
+          BODY+=$'\n\nRun: '"${RUN_URL}"
+          if [ "$BLOCKING" -gt 0 ]; then
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body "$BODY"
+            else
+              gh label create qa-report --color fbca04 --description "Automated staging QA findings" 2>/dev/null || true
+              gh issue create --title "Staging QA alert: confirmed CRITICAL/HIGH findings" --label qa-report --body "$BODY"
+            fi
+            exit 1
+          elif [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "Latest staging QA run confirmed 0 CRITICAL/HIGH blocking findings: ${RUN_URL}"
+          fi
