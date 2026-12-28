@@ -25,6 +25,9 @@ test.describe('Accessibility (WCAG 2.1 AA) and CSP checks', () => {
       // Allow map/font settle briefly without blocking on external tiles.
       await page.waitForTimeout(500);
 
+      // Assert page CSP violations BEFORE axe-core injects its stylesheet fetch probes.
+      expect(cspViolations, `CSP violations on ${route}`).toEqual([]);
+
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
         .analyze();
@@ -45,7 +48,6 @@ test.describe('Accessibility (WCAG 2.1 AA) and CSP checks', () => {
         console.error(`Axe violations on ${route}:\n${summary}`);
       }
       expect(severe, `Severe a11y violations on ${route}`).toEqual([]);
-      expect(cspViolations, `CSP violations on ${route}`).toEqual([]);
     });
   }
 });

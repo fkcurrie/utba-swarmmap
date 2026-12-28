@@ -365,9 +365,17 @@ test('deployment validation - basic elements and assets', async ({
   await expect(footerLink).toHaveAttribute('href', /^mailto:/);
   await expect(footerLink).toBeVisible();
 
-  // Verify Feedback button is present
+  // Verify Feedback button is present (expand mobile navbar menu if collapsed)
+  const navToggle = page.locator('.navbar-toggler');
+  const toggleVisible = await navToggle.isVisible();
+  if (toggleVisible) {
+    await navToggle.click();
+  }
   const feedbackBtn = page.getByRole('button', { name: /Feedback/i });
   await expect(feedbackBtn.first()).toBeVisible();
+  if (toggleVisible) {
+    await navToggle.click();
+  }
 
   // 3. Verify Report Modal functionality
   console.log('Verifying Report Modal...');
