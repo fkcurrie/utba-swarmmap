@@ -7,37 +7,49 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
 	"cloud.google.com/go/firestore"
+	"cloud.google.com/go/storage"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"golang.org/x/crypto/bcrypt"
+	"google.golang.org/api/googleapi"
+	"google.golang.org/api/option"
 )
 
 const emulatorDefaultPassword = "QaTestPassword123!" // #nosec G101 -- emulator-only fixture
 
 type seedConfig struct {
-	emulatorHost string
-	allowStaging bool
-	projectID    string
-	password     string
+	emulatorHost        string
+	storageEmulatorHost string
+	bucketName          string
+	allowStaging        bool
+	projectID           string
+	password            string
 }
 
 func resolveSeedConfig(getenv func(string) string) (seedConfig, error) {
 	cfg := seedConfig{
-		emulatorHost: getenv("FIRESTORE_EMULATOR_HOST"),
-		allowStaging: getenv("ALLOW_STAGING_SEED") == "true",
-		projectID:    getenv("GCP_PROJECT_ID"),
-		password:     getenv("E2E_SEED_PASSWORD"),
+		emulatorHost:        getenv("FIRESTORE_EMULATOR_HOST"),
+		storageEmulatorHost: getenv("STORAGE_EMULATOR_HOST"),
+		bucketName:          getenv("GCS_BUCKET_NAME"),
+		allowStaging:        getenv("ALLOW_STAGING_SEED") == "true",
+		projectID:           getenv("GCP_PROJECT_ID"),
+		password:            getenv("E2E_SEED_PASSWORD"),
 	}
 	if cfg.emulatorHost == "" && !cfg.allowStaging {
 		return cfg, fmt.Errorf("refusing to seed: set FIRESTORE_EMULATOR_HOST or ALLOW_STAGING_SEED=true")
 	}
 	if cfg.projectID == "" {
 		cfg.projectID = "utba-swarmmap"
+	}
+	if cfg.bucketName == "" {
+		cfg.bucketName = "utba-swarmmap-media"
 	}
 	if cfg.password == "" {
 		if cfg.emulatorHost == "" {
@@ -110,6 +122,22 @@ func buildSeedFixtures(passwordHash string, now time.Time) ([]models.Organizatio
 			OrgID: "qa-club-b", Email: "qa-collector-b@example.org", Name: "Bob Catcher", Role: "collector",
 			Status: "approved", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
 		},
+		"qa-pending-a": {
+			OrgID: "qa-club-a", Email: "qa-pending-a@example.org", Name: "Pending Catcher", Role: "collector",
+			Status: "pending", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
+		},
+		"qa-pending-reject": {
+			OrgID: "qa-club-a", Email: "qa-pending-reject@example.org", Name: "Pending Reject Catcher", Role: "collector",
+			Status: "pending", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
+		},
+		"qa-user-promote": {
+			OrgID: "qa-club-a", Email: "qa-user-promote@example.org", Name: "Promote Candidate", Role: "collector",
+			Status: "approved", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
+		},
+		"qa-user-reset": {
+			OrgID: "qa-club-a", Email: "qa-user-reset@example.org", Name: "Reset Candidate", Role: "collector",
+			Status: "approved", EmailVerified: true, PasswordHash: passwordHash, CreatedAt: now,
+		},
 	}
 	swarms := []models.SwarmReport{
 		{
@@ -117,6 +145,18 @@ func buildSeedFixtures(passwordHash string, now time.Time) ([]models.Organizatio
 			Latitude: 43.6532, Longitude: -79.3832, Description: "Cluster on maple branch",
 			Status: "Reported", ReportedTimestamp: now, LastUpdatedTimestamp: now,
 			NearestIntersection: "Queen & Broadview", ReporterName: "QA Reporter A", ReporterPhone: "555-0101",
+		},
+		{
+			ID: "qa-swarm-a-claim", OrgID: "qa-club-a", Geohash4: "dpz8", ExpireAt: now.Add(30 * 24 * time.Hour),
+			Latitude: 43.6578, Longitude: -79.3999, Description: "Cluster for claim and JSON update check",
+			Status: "Reported", ReportedTimestamp: now, LastUpdatedTimestamp: now,
+			NearestIntersection: "Spadina & College", ReporterName: "QA Reporter Claim", ReporterPhone: "555-0103",
+		},
+		{
+			ID: "qa-swarm-a-delete", OrgID: "qa-club-a", Geohash4: "dpz8", ExpireAt: now.Add(30 * 24 * time.Hour),
+			Latitude: 43.6653, Longitude: -79.4112, Description: "Cluster for admin delete check",
+			Status: "Reported", ReportedTimestamp: now, LastUpdatedTimestamp: now,
+			NearestIntersection: "Bathurst & Bloor", ReporterName: "QA Reporter Delete", ReporterPhone: "555-0104",
 		},
 		{
 			ID: "qa-swarm-b", OrgID: "qa-club-b", Geohash4: "k3vp", ExpireAt: now.Add(30 * 24 * time.Hour),
@@ -128,6 +168,31 @@ func buildSeedFixtures(passwordHash string, now time.Time) ([]models.Organizatio
 	return orgs, users, swarms
 }
 
+// ensureEmulatorBucket creates the media bucket in fake-gcs-server so unmocked
+// photo uploads succeed in local/CI emulator runs.
+func ensureEmulatorBucket(ctx context.Context, projectID, bucketName string, opts ...option.ClientOption) error {
+	storageClient, err := storage.NewClient(ctx, opts...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = storageClient.Close() }()
+
+	bucket := storageClient.Bucket(bucketName)
+	if _, err := bucket.Attrs(ctx); err == nil {
+		return nil
+	} else if !errors.Is(err, storage.ErrBucketNotExist) {
+		return err
+	}
+	if err := bucket.Create(ctx, projectID, nil); err != nil {
+		var apiErr *googleapi.Error
+		if errors.As(err, &apiErr) && apiErr.Code == http.StatusConflict {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
 func main() {
 	cfg, err := resolveSeedConfig(os.Getenv)
 	if err != nil {
@@ -137,6 +202,14 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
+	if cfg.storageEmulatorHost != "" {
+		if err := ensureEmulatorBucket(ctx, cfg.projectID, cfg.bucketName); err != nil {
+			slog.Error("Failed to ensure GCS emulator bucket", "bucket", cfg.bucketName, "error", err)
+			os.Exit(1)
+		}
+		slog.Info("Ensured GCS emulator bucket", "bucket", cfg.bucketName, "host", cfg.storageEmulatorHost)
+	}
 
 	client, err := firestore.NewClient(ctx, cfg.projectID)
 	if err != nil {

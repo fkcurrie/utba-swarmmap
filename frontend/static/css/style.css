@@ -299,7 +299,7 @@ footer {
 }
 
 .text-danger {
-  color: #dc2626 !important;
+  color: #b91c1c !important;
 }
 
 .text-warning-emphasis {
@@ -307,7 +307,11 @@ footer {
 }
 
 .text-success {
-  color: #16a34a !important;
+  color: #166534 !important;
+}
+
+.badge.bg-secondary-subtle.text-secondary {
+  color: #374151 !important;
 }
 
 .text-info-emphasis {

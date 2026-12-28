@@ -15,7 +15,17 @@ test('deployment validation - basic elements and assets', async ({
   const origin = baseURL !== 'default' ? new URL(baseURL).origin : '';
 
   page.on('pageerror', (err) => {
-    pageErrors.push(err && err.message ? err.message : String(err));
+    const msg = err && err.message ? err.message : String(err);
+    // WebKit emits a pageerror when page reload or navigation cancels an in-flight CORS
+    // fetch to external map tiles or fonts (openfreemap.org sends Access-Control-Allow-Origin: *).
+    if (
+      /due to access control checks/i.test(msg) &&
+      /(openfreemap\.org|mapbox\.com)/i.test(msg)
+    ) {
+      console.log(`Ignoring WebKit cancelled external map fetch: ${msg}`);
+      return;
+    }
+    pageErrors.push(msg);
   });
 
   // Grant geolocation permissions to prevent browser prompts and ensure main.js logic can proceed

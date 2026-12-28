@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   parseProp,
   isSafeMediaURL,
+  isVideoMediaURL,
   formatSpeciesNotice,
   buildClubFeatures,
   geolocationFallbackMessage,
@@ -90,4 +91,32 @@ test('geolocationFallbackMessage returns actionable plain-English prompts', () =
   assert.match(geolocationFallbackMessage(1), /permission denied/i);
   assert.match(geolocationFallbackMessage(2), /Could not determine/i);
   assert.match(geolocationFallbackMessage(3), /timed out/i);
+});
+
+test('isVideoMediaURL handles V4 signed URLs, blob fragments, and misleading filenames', () => {
+  assert.equal(
+    isVideoMediaURL(
+      'https://storage.googleapis.com/bucket/id/clip.mp4?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Signature=abc',
+    ),
+    true,
+  );
+  assert.equal(
+    isVideoMediaURL(
+      'https://storage.googleapis.com/bucket/id/clip.MOV?X-Goog-Signature=abc',
+    ),
+    true,
+  );
+  assert.equal(
+    isVideoMediaURL(
+      'https://storage.googleapis.com/bucket/id/video-frame.png?X-Goog-Signature=abc',
+    ),
+    false,
+  );
+  assert.equal(isVideoMediaURL('blob:https://beeswarmmap.org/123#video'), true);
+  assert.equal(
+    isVideoMediaURL('blob:https://beeswarmmap.org/123#image'),
+    false,
+  );
+  assert.equal(isVideoMediaURL('not a url'), false);
+  assert.equal(isVideoMediaURL(''), false);
 });

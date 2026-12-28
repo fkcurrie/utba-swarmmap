@@ -94,9 +94,24 @@
     return 'Location timed out. Tap the map to place the pin manually.';
   };
 
+  const VIDEO_EXT_RE = /\.(mp4|webm|mov|avi|3gp|mpeg|ogv|ts|mkv|m4v)$/;
+
+  const isVideoMediaURL = (raw) => {
+    if (typeof raw !== 'string' || !raw) return false;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.hash === '#video') return true;
+      if (parsed.hash === '#image') return false;
+      return VIDEO_EXT_RE.test(parsed.pathname.toLowerCase());
+    } catch {
+      return false;
+    }
+  };
+
   return {
     parseProp,
     isSafeMediaURL,
+    isVideoMediaURL,
     formatSpeciesNotice,
     buildClubFeatures,
     geolocationFallbackMessage,

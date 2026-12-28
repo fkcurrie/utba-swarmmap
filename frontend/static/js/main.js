@@ -734,6 +734,7 @@ document.addEventListener('DOMContentLoaded', function () {
         previewBtn.className =
           'btn btn-sm btn-outline-primary preview-file-btn me-1';
         previewBtn.setAttribute('data-index', String(index));
+        previewBtn.setAttribute('aria-label', 'Preview file');
         previewBtn.title = 'Preview file';
         const previewIcon = document.createElement('i');
         previewIcon.className = 'fa-solid fa-eye';
@@ -881,8 +882,13 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   if (reportSwarmForm) {
+    let isSubmittingSwarm = false;
     reportSwarmForm.addEventListener('submit', async function (e) {
       e.preventDefault();
+      if (isSubmittingSwarm) {
+        return;
+      }
+      isSubmittingSwarm = true;
 
       const submitBtn =
         reportSwarmForm.querySelector('button[type="submit"]') ||
@@ -967,6 +973,7 @@ document.addEventListener('DOMContentLoaded', function () {
         console.warn('Error submitting report:', error);
         alert('Error: ' + error.message);
       } finally {
+        isSubmittingSwarm = false;
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = originalBtnText;
@@ -1000,11 +1007,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    const isVideo =
-      url
-        .toLowerCase()
-        .match(/\.(mp4|webm|mov|avi|3gp|mpeg|ogv|ts|mkv|m4v)$/) ||
-      url.includes('video');
+    const isVideo = globalThis.SwarmMapHelpers.isVideoMediaURL(url);
 
     if (isVideo) {
       videoViewer.src = url;

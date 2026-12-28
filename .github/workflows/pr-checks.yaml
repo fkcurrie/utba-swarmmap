@@ -333,25 +333,49 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      - name: Seed Firestore Emulator for Multi-Role E2E
+      - name: Seed Firestore & GCS Emulators for Multi-Role E2E
         working-directory: backend
         env:
           FIRESTORE_EMULATOR_HOST: localhost:8081
+          STORAGE_EMULATOR_HOST: localhost:4443
+          GCS_BUCKET_NAME: utba-swarmmap-media
           GCP_PROJECT_ID: utba-swarmmap
         run: go run ./cmd/seed_e2e
 
       - name: Run Playwright tests
-        run: npx playwright test -c e2e/playwright.config.js
+        run: npx playwright test -c e2e/playwright.config.js --grep-invert "Deep emulator flows"
         env:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'
+
+      - name: Reset Backend Rate-Limit Windows Before Deep Flows
+        run: |
+          docker compose restart backend
+          for i in {1..30}; do
+            if curl -sf http://localhost:8085/healthz > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Backend failed to restart cleanly"
+          docker compose logs backend
+          exit 1
+
+      - name: Run Deep Emulator Flow Playwright Tests
+        run: npx playwright test -c e2e/playwright.config.js e2e/deep-flows.spec.js --project=desktop-chrome
+        env:
+          DEPLOYED_URL: http://localhost:8085
+          E2E_EMULATOR_FULL: 'true'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-deep
 
       - name: Upload Playwright Report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-report
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-deep/
           retention-days: 30
 
       - name: Cleanup
