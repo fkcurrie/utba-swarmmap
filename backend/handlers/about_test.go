@@ -41,7 +41,7 @@ func TestAboutHandler_RendersProjectOverview(t *testing.T) {
 		"Free and open source",
 		"contact@beeswarmmap.org",
 		"href=\"/changelog\"",
-		"docs/self-hosting.md",
+		"https://docs.beeswarmmap.org/self-hosting/",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /about missing %q", want)

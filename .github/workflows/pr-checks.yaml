@@ -229,6 +229,24 @@ jobs:
             fi
           fi
 
+      - name: Docs Drift Reminder (Non-Blocking)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          [ -z "$BASE_REF" ] && exit 0
+          CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" || true)
+          check_pair() {
+            local pattern="$1" doc="$2" label="$3"
+            if echo "$CHANGED" | grep -qE "$pattern" && ! echo "$CHANGED" | grep -q "^${doc}$"; then
+              echo "::notice file=${doc}::${label} changed — check if ${doc} (or docs/images/) needs updating."
+            fi
+          }
+          check_pair '^(backend/templates/index\.html|backend/handlers/organizations\.go|backend/orgs/)' 'docs/onboarding-a-club.md' 'Club onboarding UI or routing'
+          check_pair '^(backend/templates/map\.html|backend/handlers/(swarm|species)\.go)' 'docs/reporting-a-swarm.md' 'Swarm map or reporting flow'
+          check_pair '^(backend/templates/(dashboard|admin|collector_admin|swarmlist)\.html|backend/handlers/(dashboard|admin|views)\.go)' 'docs/collector-and-admin-guide.md' 'Collector or admin UI'
+          check_pair '^(backend/Dockerfile|frontend/Dockerfile|docker-compose\.yml|backend/main\.go)' 'docs/self-hosting.md' 'Container or startup configuration'
+
       - name: ShellCheck
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
