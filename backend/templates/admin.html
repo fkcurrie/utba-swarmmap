@@ -39,7 +39,7 @@
                                             <small class="text-muted">{{.Email}}</small>
                                         </td>
                                         <td data-label="Role">
-                                            <span class="badge {{if eq .Role "site_admin"}}bg-danger-subtle text-danger{{else if eq .Role "collector_admin"}}bg-warning-subtle text-warning-emphasis{{else}}bg-primary-subtle text-primary{{end}} px-2 py-1">
+                                            <span class="badge {{if eq .Role "site_admin"}}bg-danger-subtle text-danger{{else if eq .Role "collector_admin"}}bg-warning-subtle text-warning-emphasis{{else}}bg-primary-subtle text-primary-emphasis{{end}} px-2 py-1">
                                                 {{if eq .Role "site_admin"}}Site Admin{{else if eq .Role "collector_admin"}}Collector Admin{{else}}Collector{{end}}
                                             </span>
                                         </td>
@@ -81,7 +81,7 @@
             <div class="col-lg-7">
                 <div class="card border-0 shadow-sm h-100 overflow-hidden">
                     <div class="card-header bg-white border-bottom-0 pt-4 px-4">
-                        <h2 class="h5 mb-0 fw-bold text-warning">
+                        <h2 class="h5 mb-0 fw-bold text-warning-emphasis">
                             <i class="fa-solid fa-user-clock me-2"></i> Pending Approvals
                         </h2>
                     </div>
@@ -171,7 +171,7 @@
                     <div class="col-6">
                         <div class="card border-0 shadow-sm text-center h-100 d-flex justify-content-center bg-white">
                             <div class="card-body py-4">
-                                <div class="display-6 fw-800 mb-1 text-warning">{{len .PendingUsers}}</div>
+                                <div class="display-6 fw-800 mb-1 text-warning-emphasis">{{len .PendingUsers}}</div>
                                 <div class="text-muted small fw-bold text-uppercase tracking-wider">Pending Users</div>
                             </div>
                         </div>

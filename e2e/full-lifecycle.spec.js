@@ -29,8 +29,10 @@ test.describe('Unmocked multi-role emulator lifecycle', () => {
 
     const dispatchForm = adminAPage
       .locator('form[action="/assign_swarm"]')
-      .filter({ has: adminAPage.locator('select[name="collectorID"]') })
-      .first();
+      .filter({
+        has: adminAPage.locator('input[name="swarmID"][value="qa-swarm-a"]'),
+      })
+      .filter({ has: adminAPage.locator('select[name="collectorID"]') });
     await expect(dispatchForm).toBeVisible();
     await dispatchForm
       .locator('select[name="collectorID"]')

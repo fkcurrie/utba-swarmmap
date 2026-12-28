@@ -3,8 +3,13 @@
 package main
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"google.golang.org/api/option"
 )
 
 func envMap(m map[string]string) func(string) string {
@@ -19,7 +24,7 @@ func TestResolveSeedConfig(t *testing.T) {
 		t.Fatal("expected refusal when staging seed lacks E2E_SEED_PASSWORD")
 	}
 	cfg, err := resolveSeedConfig(envMap(map[string]string{"FIRESTORE_EMULATOR_HOST": "localhost:8081"}))
-	if err != nil || cfg.projectID != "utba-swarmmap" || cfg.password == "" {
+	if err != nil || cfg.projectID != "utba-swarmmap" || cfg.bucketName != "utba-swarmmap-media" || cfg.password == "" {
 		t.Fatalf("unexpected emulator config: %+v err=%v", cfg, err)
 	}
 	stCfg, err := resolveSeedConfig(envMap(map[string]string{
@@ -34,7 +39,7 @@ func TestResolveSeedConfig(t *testing.T) {
 
 func TestBuildSeedFixtures(t *testing.T) {
 	orgs, users, swarms := buildSeedFixtures("hashed", time.Now())
-	if len(orgs) != 2 || len(users) != 6 || len(swarms) != 2 {
+	if len(orgs) != 2 || len(users) != 9 || len(swarms) != 4 {
 		t.Fatalf("unexpected fixture counts: orgs=%d users=%d swarms=%d", len(orgs), len(users), len(swarms))
 	}
 	for _, o := range orgs {
@@ -44,11 +49,81 @@ func TestBuildSeedFixtures(t *testing.T) {
 	}
 	for id, u := range users {
 		wantStatus := "approved"
-		if id == "qa-pending-a" {
+		if id == "qa-pending-a" || id == "qa-pending-reject" {
 			wantStatus = "pending"
 		}
 		if !u.EmailVerified || u.Status != wantStatus || u.PasswordHash != "hashed" {
 			t.Fatalf("QA user %s must be verified, %s, and hashed (got %+v)", id, wantStatus, u.Status)
 		}
+	}
+}
+
+func TestEnsureEmulatorBucket(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. Bucket already exists.
+	existing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"name":"utba-swarmmap-media"}`))
+	}))
+	defer existing.Close()
+	if err := ensureEmulatorBucket(ctx, "utba-swarmmap", "utba-swarmmap-media",
+		option.WithEndpoint(existing.URL), option.WithoutAuthentication()); err != nil {
+		t.Fatalf("expected existing bucket to succeed: %v", err)
+	}
+
+	// 2. Bucket missing -> created cleanly.
+	created := false
+	missing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+			return
+		}
+		created = true
+		_, _ = w.Write([]byte(`{"name":"utba-swarmmap-media"}`))
+	}))
+	defer missing.Close()
+	if err := ensureEmulatorBucket(ctx, "utba-swarmmap", "utba-swarmmap-media",
+		option.WithEndpoint(missing.URL), option.WithoutAuthentication()); err != nil {
+		t.Fatalf("expected missing bucket creation to succeed: %v", err)
+	}
+	if !created {
+		t.Fatal("expected POST create request for missing bucket")
+	}
+
+	// 3. Bucket create race returns 409 -> treated as success.
+	conflict := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":{"code":409,"message":"already exists"}}`))
+	}))
+	defer conflict.Close()
+	if err := ensureEmulatorBucket(ctx, "utba-swarmmap", "utba-swarmmap-media",
+		option.WithEndpoint(conflict.URL), option.WithoutAuthentication()); err != nil {
+		t.Fatalf("expected 409 conflict to be ignored idempotently: %v", err)
+	}
+
+	// 4. Non-retryable client error surfaces immediately.
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":404,"message":"not found"}}`))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":403,"message":"forbidden"}}`))
+	}))
+	defer failing.Close()
+	if err := ensureEmulatorBucket(ctx, "utba-swarmmap", "utba-swarmmap-media",
+		option.WithEndpoint(failing.URL), option.WithoutAuthentication()); err == nil {
+		t.Fatal("expected 403 error from bucket creation to propagate")
 	}
 }

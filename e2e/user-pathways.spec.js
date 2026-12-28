@@ -49,7 +49,8 @@ test.describe('Additional user pathways (non-OAuth)', () => {
     );
     expect(preview.status()).toBe(200);
     const previewBody = await preview.json();
-    expect(previewBody).toHaveProperty('dataRegion');
+    expect(previewBody).toHaveProperty('uncovered');
+    expect(Array.isArray(previewBody.matchedOrgIDs)).toBe(true);
 
     const countries = await request.get('/api/residency/countries');
     expect(countries.status()).toBe(200);
@@ -91,6 +92,10 @@ test.describe('Additional user pathways (non-OAuth)', () => {
     await page.fill('#phone', '4165550142');
     await page.fill('#location', 'Toronto, ON');
     await page.fill('#password', 'StrongPass123!');
+    await page
+      .getByRole('button', { name: /Next: Experience Details/i })
+      .click();
+    await expect(page.locator('#experience_years')).toBeVisible();
     await page.fill('#experience_years', '3');
     await page.fill('#equipment', 'Nuc box and smoker');
     await page.fill('#competency_notes', 'Experienced with tree swarms');
