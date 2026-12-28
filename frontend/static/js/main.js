@@ -160,38 +160,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         // Helper to parse potential stringified JSON from Mapbox properties
-        const parseProp = (prop) => {
-          if (typeof prop === 'string') {
-            try {
-              const parsed = JSON.parse(prop);
-              return Array.isArray(parsed) ? parsed : [];
-            } catch {
-              return [];
-            }
-          }
-          return Array.isArray(prop) ? prop : [];
-        };
+        const parseProp = globalThis.SwarmMapHelpers.parseProp;
 
-        const isLocalPage =
-          window.location.hostname === 'localhost' ||
-          window.location.hostname === '127.0.0.1';
-        const isSafeMediaURL = (raw) => {
-          if (typeof raw !== 'string') return false;
-          try {
-            const parsed = new URL(raw);
-            if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
-              return true;
-            }
-            return (
-              isLocalPage &&
-              parsed.protocol === 'http:' &&
-              (parsed.hostname === 'localhost' ||
-                parsed.hostname === '127.0.0.1')
-            );
-          } catch {
-            return false;
-          }
-        };
+        const isSafeMediaURL = (raw) =>
+          globalThis.SwarmMapHelpers.isSafeMediaURL(
+            raw,
+            window.location.hostname,
+          );
 
         const allMedia = [
           ...parseProp(swarm.reportedMediaURLs),
@@ -587,36 +562,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!response.ok) return;
       const orgs = await response.json();
       if (!Array.isArray(orgs)) return;
-      const features = orgs
-        .filter((org) => {
-          const lat = org && org.defaultCenter && org.defaultCenter.lat;
-          const lng = org && org.defaultCenter && org.defaultCenter.lng;
-          return (
-            typeof lat === 'number' &&
-            typeof lng === 'number' &&
-            lat >= -90 &&
-            lat <= 90 &&
-            lng >= -180 &&
-            lng <= 180
-          );
-        })
-        .map((org) => ({
-          type: 'Feature',
-          geometry: {
-            type: 'Point',
-            coordinates: [org.defaultCenter.lng, org.defaultCenter.lat],
-          },
-          properties: {
-            name: org.name || '',
-            orgType: org.orgType || 'Club',
-            preferredCountry: org.preferredCountry || '',
-            dataRegion: org.dataRegion || '',
-            radiusKm:
-              org.serviceArea && org.serviceArea.radiusKm
-                ? org.serviceArea.radiusKm
-                : '',
-          },
-        }));
+      const features = globalThis.SwarmMapHelpers.buildClubFeatures(orgs);
       map.getSource('clubs').setData({
         type: 'FeatureCollection',
         features,
@@ -861,14 +807,13 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       if (!resp.ok) return;
       const data = await resp.json();
-      if (!data || data.skipped || !data.message) {
+      const formatted = globalThis.SwarmMapHelpers.formatSpeciesNotice(data);
+      if (!formatted.visible) {
         notice.style.display = 'none';
         return;
       }
-      notice.className = data.warn
-        ? 'alert alert-warning small mt-2 mb-0'
-        : 'alert alert-success small mt-2 mb-0';
-      notice.textContent = data.message;
+      notice.className = formatted.className;
+      notice.textContent = formatted.text;
       notice.style.display = 'block';
     } catch {
       notice.style.display = 'none';
@@ -1034,25 +979,8 @@ document.addEventListener('DOMContentLoaded', function () {
   let currentMediaIndex = 0;
   let mediaURLs = [];
 
-  const isSafeMediaURL = (raw) => {
-    if (typeof raw !== 'string') return false;
-    const isLocalPage =
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1';
-    try {
-      const parsed = new URL(raw);
-      if (parsed.protocol === 'https:' || parsed.protocol === 'blob:') {
-        return true;
-      }
-      return (
-        isLocalPage &&
-        parsed.protocol === 'http:' &&
-        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
-      );
-    } catch {
-      return false;
-    }
-  };
+  const isSafeMediaURL = (raw) =>
+    globalThis.SwarmMapHelpers.isSafeMediaURL(raw, window.location.hostname);
 
   const updateMediaViewer = () => {
     const imgViewer = document.getElementById('media-viewer');

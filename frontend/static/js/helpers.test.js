@@ -1,0 +1,93 @@
+// Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  parseProp,
+  isSafeMediaURL,
+  formatSpeciesNotice,
+  buildClubFeatures,
+  geolocationFallbackMessage,
+} = require('./helpers.js');
+
+test('parseProp handles arrays, JSON strings, and invalid input', () => {
+  assert.deepEqual(parseProp(['a', 'b']), ['a', 'b']);
+  assert.deepEqual(parseProp('["x","y"]'), ['x', 'y']);
+  assert.deepEqual(parseProp('{"not":"array"}'), []);
+  assert.deepEqual(parseProp('{bad json'), []);
+  assert.deepEqual(parseProp(null), []);
+});
+
+test('isSafeMediaURL allows https/blob, localhost http only on local pages, blocks javascript:', () => {
+  assert.equal(isSafeMediaURL('https://storage.googleapis.com/a.jpg'), true);
+  assert.equal(isSafeMediaURL('blob:https://beeswarmmap.org/uuid'), true);
+  assert.equal(isSafeMediaURL('javascript:alert(1)'), false);
+  assert.equal(isSafeMediaURL('data:image/svg+xml,<svg/>'), false);
+  assert.equal(
+    isSafeMediaURL('http://localhost:4443/obj.jpg', 'localhost'),
+    true,
+  );
+  assert.equal(
+    isSafeMediaURL('http://localhost:4443/obj.jpg', 'www.beeswarmmap.org'),
+    false,
+  );
+  assert.equal(
+    isSafeMediaURL('http://evil.example/obj.jpg', 'localhost'),
+    false,
+  );
+  assert.equal(isSafeMediaURL('', 'localhost'), false);
+});
+
+test('formatSpeciesNotice maps warning, honeybee, and skipped payloads safely', () => {
+  assert.deepEqual(formatSpeciesNotice({ skipped: true }), {
+    visible: false,
+    className: '',
+    text: '',
+  });
+  assert.deepEqual(formatSpeciesNotice(null), {
+    visible: false,
+    className: '',
+    text: '',
+  });
+
+  const warn = formatSpeciesNotice({
+    warn: true,
+    message: 'This looks like a wasp nest.',
+  });
+  assert.equal(warn.visible, true);
+  assert.match(warn.className, /alert-warning/);
+  assert.equal(warn.text, 'This looks like a wasp nest.');
+
+  const ok = formatSpeciesNotice({
+    warn: false,
+    message: 'Looks like a honeybee swarm.',
+  });
+  assert.equal(ok.visible, true);
+  assert.match(ok.className, /alert-success/);
+});
+
+test('buildClubFeatures filters invalid coordinates and preserves GeoJSON order', () => {
+  const features = buildClubFeatures([
+    {
+      name: 'Cape Bee Club',
+      orgType: 'Association',
+      preferredCountry: 'ZA',
+      dataRegion: 'africa-south1',
+      defaultCenter: { lat: -33.9249, lng: 18.4241 },
+      serviceArea: { radiusKm: 40 },
+    },
+    { name: 'Out of bounds', defaultCenter: { lat: 95, lng: 0 } },
+    { name: 'Missing centre' },
+  ]);
+  assert.equal(features.length, 1);
+  assert.deepEqual(features[0].geometry.coordinates, [18.4241, -33.9249]);
+  assert.equal(features[0].properties.name, 'Cape Bee Club');
+  assert.equal(features[0].properties.radiusKm, 40);
+  assert.deepEqual(buildClubFeatures(null), []);
+});
+
+test('geolocationFallbackMessage returns actionable plain-English prompts', () => {
+  assert.match(geolocationFallbackMessage(1), /permission denied/i);
+  assert.match(geolocationFallbackMessage(2), /Could not determine/i);
+  assert.match(geolocationFallbackMessage(3), /timed out/i);
+});
