@@ -111,6 +111,8 @@ DEPLOYED_URL=http://localhost:8085 E2E_EMULATOR_FULL=true npx playwright test -c
   - For **production outside Cloud Run**, you can run the containers on your own server or Kubernetes cluster while pointing them at a GCP Firestore database and GCS bucket via Application Default Credentials.
   - **Zero-GCP production** (for example PostgreSQL/SQLite + S3/MinIO) is **not supported out of the box yet**: `backend/store` currently depends directly on `cloud.google.com/go/firestore` and `cloud.google.com/go/storage`. Adding database and object-storage adapters behind `store.Storer` would remove that dependency.
 
+See [docs/self-hosting.md](docs/self-hosting.md) for the full hybrid Docker/VPS/Kubernetes guide and the zero-GCP adapter blueprint (exact interfaces, `firestore.Update` decoupling points, and all 8 collection-to-SQL table mappings).
+
 ### Minimal Google Cloud deployment checklist
 
 1. Create a GCP project, enable Cloud Run, Artifact Registry, Firestore (Native mode), Cloud Storage, and Secret Manager.
