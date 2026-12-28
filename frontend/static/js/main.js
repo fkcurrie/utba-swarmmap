@@ -832,11 +832,52 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     } else {
       fileManagementArea.style.display = 'none';
+      const notice = document.getElementById('speciesCheckNotice');
+      if (notice) {
+        notice.style.display = 'none';
+        notice.textContent = '';
+      }
+    }
+  };
+
+  // Optional non-blocking pre-submit photo check (wasp/hornet/bumblebee warning)
+  const checkSpeciesPhoto = async (file) => {
+    const notice = document.getElementById('speciesCheckNotice');
+    if (!notice || !file || !file.type || !file.type.startsWith('image/')) {
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('photo', file);
+      const latEl = document.getElementById('latitude');
+      const lngEl = document.getElementById('longitude');
+      if (latEl && lngEl && latEl.value && lngEl.value) {
+        fd.append('lat', latEl.value);
+        fd.append('lng', lngEl.value);
+      }
+      const resp = await fetch('/api/media/classify', {
+        method: 'POST',
+        body: fd,
+      });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data || data.skipped || !data.message) {
+        notice.style.display = 'none';
+        return;
+      }
+      notice.className = data.warn
+        ? 'alert alert-warning small mt-2 mb-0'
+        : 'alert alert-success small mt-2 mb-0';
+      notice.textContent = data.message;
+      notice.style.display = 'block';
+    } catch {
+      notice.style.display = 'none';
     }
   };
 
   if (galleryInput) {
     galleryInput.addEventListener('change', (e) => {
+      let firstImage = null;
       for (let i = 0; i < e.target.files.length; i++) {
         const file = e.target.files[i];
         if (file.size > 50 * 1024 * 1024) {
@@ -844,8 +885,12 @@ document.addEventListener('DOMContentLoaded', function () {
           continue;
         }
         selectedFiles.push(file);
+        if (!firstImage && file.type && file.type.startsWith('image/')) {
+          firstImage = file;
+        }
       }
       updateFileList();
+      if (firstImage) checkSpeciesPhoto(firstImage);
       galleryInput.value = '';
     });
   }
@@ -859,6 +904,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
           selectedFiles.push(file);
           updateFileList();
+          checkSpeciesPhoto(file);
         }
       }
       cameraInput.value = '';
