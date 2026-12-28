@@ -14,6 +14,7 @@ BASE_URL="${BASE_URL%/}"
 
 CHECK_CANONICAL_APEX="${CHECK_CANONICAL_APEX:-}"
 CHECK_REGION_REDIRECTS="${CHECK_REGION_REDIRECTS:-false}"
+CHECK_TEST_ORG_SEED="${CHECK_TEST_ORG_SEED:-true}"
 EXPECTED_CA_HOST="${EXPECTED_CA_HOST:-https://ca.beeswarmmap.org}"
 EXPECTED_BE_HOST="${EXPECTED_BE_HOST:-https://be.beeswarmmap.org}"
 EXPECTED_SG_HOST="${EXPECTED_SG_HOST:-https://sg.beeswarmmap.org}"
@@ -88,15 +89,19 @@ import json, sys
 data = json.load(open(sys.argv[1]))
 assert "org-test-nam-toronto" not in data.get("matchedOrgIDs", []), f"test org leaked in route_preview: {data}"
 PY
-CODE=$(curl -sS -o "$TMP_DIR/rp_test.json" -w "%{http_code}" --max-time 15 "${BASE_URL}/api/route_preview?lat=43.6532&lng=-79.3832&includeTest=true")
-[[ "$CODE" == "200" ]] || fail "/api/route_preview?includeTest=true returned HTTP ${CODE}"
-python3 - "$TMP_DIR/rp_test.json" <<'PY'
+if [[ "$CHECK_TEST_ORG_SEED" == "true" ]]; then
+  CODE=$(curl -sS -o "$TMP_DIR/rp_test.json" -w "%{http_code}" --max-time 15 "${BASE_URL}/api/route_preview?lat=43.6532&lng=-79.3832&includeTest=true")
+  [[ "$CODE" == "200" ]] || fail "/api/route_preview?includeTest=true returned HTTP ${CODE}"
+  python3 - "$TMP_DIR/rp_test.json" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 assert data.get("dataRegion") == "nam", f"expected nam region, got {data}"
 assert "org-test-nam-toronto" in data.get("matchedOrgIDs", []), f"expected test org match, got {data}"
 PY
-echo "PASS: /api/route_preview honours includeTest gating"
+  echo "PASS: /api/route_preview honours includeTest gating"
+else
+  echo "PASS: /api/route_preview excludes test orgs (clean DB mode)"
+fi
 
 # 7. POST /api/track_visit must return 200 (catches nil-pointer panic regression)
 CODE=$(curl -sS -o "$TMP_DIR/visit.json" -w "%{http_code}" --max-time 15 \

@@ -172,6 +172,24 @@ jobs:
               --quiet
           fi
 
+          LIFECYCLE_FILE=$(mktemp)
+          trap 'rm -f "$LIFECYCLE_FILE"' EXIT
+          cat >"$LIFECYCLE_FILE" <<'JSON'
+          {
+            "rule": [
+              {
+                "action": { "type": "Delete" },
+                "condition": { "age": 1, "matchesPrefix": ["staging/"] }
+              },
+              {
+                "action": { "type": "Delete" },
+                "condition": { "age": 30 }
+              }
+            ]
+          }
+          JSON
+          gcloud storage buckets update "gs://${BUCKET_NAME}" --lifecycle-file="$LIFECYCLE_FILE" --project="$HOST_PROJECT" --quiet
+
           BACKEND_IMG="us-central1-docker.pkg.dev/${HOST_PROJECT}/swarmmap-repo/backend:${IMAGE_TAG}"
           gcloud run deploy "$SERVICE_NAME" \
             --project="$HOST_PROJECT" \
@@ -180,8 +198,13 @@ jobs:
             --allow-unauthenticated \
             --min-instances=0 --max-instances=1 \
             --memory=256Mi --cpu=1 --cpu-throttling \
-            --update-env-vars="^|^GCP_PROJECT_ID=${HOST_PROJECT}|FIRESTORE_DATABASE_ID=${DB_ID}|GCS_BUCKET_NAME=${BUCKET_NAME}|PLATFORM_ADMIN_EMAILS=frank@sfle.ca,frank.currie@gmail.com" \
+            --update-env-vars="^|^GCP_PROJECT_ID=${HOST_PROJECT}|FIRESTORE_DATABASE_ID=${DB_ID}|GCS_BUCKET_NAME=${BUCKET_NAME}|PLATFORM_ADMIN_EMAILS=frank@sfle.ca,frank.currie@gmail.com|REGION_HOST_NAM=https://ca.beeswarmmap.org|REGION_HOST_EUR=https://be.beeswarmmap.org|REGION_HOST_APJ=https://sg.beeswarmmap.org|SEED_TEST_ORGS=false" \
             --quiet
 
-          echo "Provisioned ${SERVICE_NAME} (${SUBDOMAIN}) inside ${HOST_PROJECT}."
+          SERVICE_URL=$(gcloud run services describe "$SERVICE_NAME" --project="$HOST_PROJECT" --region="$GCP_REGION" --format="value(status.url)" --quiet)
+          echo "SERVICE_URL=${SERVICE_URL}"
+          chmod +x scripts/smoke-check-release.sh
+          CHECK_TEST_ORG_SEED=false ./scripts/smoke-check-release.sh "$SERVICE_URL"
+
+          echo "Provisioned and verified ${SERVICE_NAME} (${SERVICE_URL}) inside ${HOST_PROJECT}."
           echo "Next: attach ${SUBDOMAIN} via ${DOMAIN_METHOD} and add DNS record in ${DNS_ZONE}."
