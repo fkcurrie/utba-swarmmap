@@ -23,7 +23,7 @@ This guide covers every way to run **Bee Swarm Map** on your own infrastructure,
 - Data is not backed up or durable across container upgrades.
 - They are designed for developer machines, not public internet traffic.
 
-If you want a **production** deployment with **zero Google Cloud account**, we are replacing that gap with a dedicated **SQLite + local disk** single-container mode (plus published container images on GHCR). See [Section 5](#5-zero-gcp-roadmap-sqlite--local-disk-and-postgres--s3) below.
+If you want a **production** deployment with **zero Google Cloud account**, we are replacing that gap with a dedicated **SQLite + local disk** single-container mode (plus published container images on GHCR). See [Section 5](#5-zero-gcp-roadmap-sqlite--local-disk-and-postgresql--s3) below.
 
 ---
 
