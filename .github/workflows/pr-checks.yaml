@@ -54,8 +54,8 @@ jobs:
           go test -coverprofile=coverage.out ./...
           TOTAL_COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
           echo "Total coverage: $TOTAL_COVERAGE%"
-          if awk "BEGIN {exit !($TOTAL_COVERAGE < 25)}"; then
-            echo "Coverage is below threshold (25%)"
+          if awk "BEGIN {exit !($TOTAL_COVERAGE < 55)}"; then
+            echo "Coverage is below threshold (55%)"
             exit 1
           fi
 
@@ -105,6 +105,9 @@ jobs:
 
       - name: Stylelint
         run: npx stylelint "frontend/static/css/**/*.css"
+
+      - name: JS Unit Tests (node --test)
+        run: node --test "frontend/static/js/*.test.js"
 
       - name: Dependency Audit (npm audit)
         run: npm audit --audit-level=high

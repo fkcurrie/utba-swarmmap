@@ -241,6 +241,21 @@ func (m *e2eMemoryStore) UpdateUserFields(_ context.Context, userID string, fiel
 	if v, ok := fields["token_version"].(int); ok {
 		u.TokenVersion = v
 	}
+	if v, ok := fields["reset_token"].(string); ok {
+		u.ResetToken = v
+	}
+	if v, ok := fields["reset_token_expires_at"].(time.Time); ok {
+		u.ResetTokenExpiresAt = v
+	}
+	if v, ok := fields["password_hash"].(string); ok {
+		u.PasswordHash = v
+	}
+	if v, ok := fields["email_verified"].(bool); ok {
+		u.EmailVerified = v
+	}
+	if v, ok := fields["verification_token"].(string); ok {
+		u.VerificationToken = v
+	}
 	m.users[userID] = u
 	return nil
 }
