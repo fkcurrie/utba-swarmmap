@@ -206,6 +206,29 @@ jobs:
       - name: Markdown Lint
         run: npx markdownlint "**/*.md" --ignore node_modules
 
+      - name: README Env-Var Parity & Drift Check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          MISSING=0
+          while IFS= read -r VAR; do
+            [ -z "$VAR" ] && continue
+            if ! grep -q "\`${VAR}\`" README.md; then
+              echo "::error file=README.md::Backend env var ${VAR} is not documented in README.md"
+              MISSING=1
+            fi
+          done < <(grep -rohE '(os\.Getenv|getEnv)\("[A-Z0-9_]+"' backend/main.go backend/handlers/*.go | sed -E 's/.*"([A-Z0-9_]+)"/\1/' | sort -u)
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
+          if [ -n "$BASE_REF" ]; then
+            CHANGED=$(git diff --name-only "origin/${BASE_REF}...HEAD" || true)
+            if echo "$CHANGED" | grep -qE '^(backend/main\.go|docker-compose\.yml|\.github/workflows/)' && ! echo "$CHANGED" | grep -q '^README\.md$'; then
+              echo "::warning file=README.md::PR touches main.go, docker-compose.yml, or workflows without updating README.md — double-check docs remain accurate."
+            fi
+          fi
+
       - name: ShellCheck
         uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
