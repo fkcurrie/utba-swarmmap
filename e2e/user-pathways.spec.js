@@ -114,17 +114,20 @@ test.describe('Additional user pathways (non-OAuth)', () => {
     await page.waitForLoadState('domcontentloaded');
     await expect(page.locator('body')).toContainText(/if an account exists/i);
 
-    // Feedback modal endpoint responds cleanly without 5xx even with no GitHub token.
+    // Feedback modal endpoint returns clean 503 (never 500) when GITHUB_TOKEN is unset.
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const fbResp = await page.request.post('/api/feedback', {
       data: {
         type: 'bug',
         title: 'E2E feedback smoke',
         description: 'Automated pathway verification',
-        url: '/',
+        context: { url: '/' },
       },
     });
-    expect(fbResp.status()).toBeLessThan(500);
+    expect([200, 201, 503]).toContain(fbResp.status());
+    if (fbResp.status() === 503) {
+      expect(await fbResp.text()).toMatch(/GitHub integration not configured/i);
+    }
   });
 
   test('collector views, club admin approval, site admin visits API, auth axe-core, and logout', async ({
