@@ -161,9 +161,12 @@ test.describe('Deep emulator flows', () => {
     await context.setGeolocation({ latitude: 43.6532, longitude: -79.3832 });
 
     const dialogs = [];
-    const dialogHandler = async (dialog) => {
+    const dialogHandler = (dialog) => {
       dialogs.push(dialog.message());
-      await dialog.accept();
+      // Defer accept slightly so response bodies are read before window.location.reload().
+      setTimeout(() => {
+        dialog.accept().catch(() => {});
+      }, 500);
     };
     page.on('dialog', dialogHandler);
 
@@ -240,9 +243,9 @@ test.describe('Deep emulator flows', () => {
     );
 
     expect(confirmResp.status()).toBe(200);
-    const confirmData = await confirmResp.json();
-    uploadedSwarmID = confirmData.id;
-    expect(uploadedSwarmID).toBe(prepareData.referenceID);
+    // Do not call confirmResp.json() after reload() starts — Chromium drops the old response body.
+    // Instead assert the swarm doc and media URL directly in Firestore emulator below.
+    uploadedSwarmID = prepareData.referenceID;
 
     await expect
       .poll(() => dialogs.some((d) => /submitted successfully/i.test(d)), {
@@ -250,6 +253,19 @@ test.describe('Deep emulator flows', () => {
       })
       .toBe(true);
     page.off('dialog', dialogHandler);
+
+    const savedSwarmResp = await getFirestoreDoc(
+      request,
+      `swarms/${uploadedSwarmID}`,
+    );
+    expect(savedSwarmResp.status()).toBe(200);
+    const savedSwarm = await savedSwarmResp.json();
+    expect(savedSwarm.fields.nearestIntersection.stringValue).toBe(
+      'High Park & Bloor',
+    );
+    expect(
+      savedSwarm.fields.reportedMediaURLs.arrayValue.values[0].stringValue,
+    ).toBe(uploadedMediaURL);
 
     // Fetch raw bytes straight back from fake-gcs-server.
     const gcsResp = await request.get(
