@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Frank Currie (frank@sfle.ca)
 
 # STAGE 1: Build the application
-FROM golang:1.26.12-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 
 WORKDIR /src
 COPY go.mod go.sum ./
