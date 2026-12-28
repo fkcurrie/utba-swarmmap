@@ -35,6 +35,7 @@ func TestAboutHandler_RendersProjectOverview(t *testing.T) {
 	body := rr.Body.String()
 	for _, want := range []string{
 		"About Bee Swarm Map",
+		"independent volunteer project",
 		"How it works",
 		"Privacy and where data lives",
 		"Free and open source",
