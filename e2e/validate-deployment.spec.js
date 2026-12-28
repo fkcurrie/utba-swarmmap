@@ -124,6 +124,15 @@ test('deployment validation - basic elements and assets', async ({
       if (text.includes('net::ERR_CONNECTION_RESET')) return;
       if (text.includes('favicon.ico')) return;
       if (text.includes('getLayer')) return; // Ignore Mapbox internal layer cleanup issues
+      // WebKit headless emits MapLibre tile/sprite decode errors when external tiles are unreachable
+      if (
+        text.includes('createImageBitmap') ||
+        (text === 'Error' &&
+          (msg.location()?.url?.includes('maplibre') ||
+            testInfo.project.name === 'iphone-15'))
+      ) {
+        return;
+      }
 
       // Ignore generic resource load failures as they are often flaky in CI for non-critical assets
       // (like tracking pixels, optional fonts, etc.) and we track HTTP 4xx/5xx separately.
@@ -149,7 +158,9 @@ test('deployment validation - basic elements and assets', async ({
   // 1. Verify platform landing page (/) has no city-specific map, legend, test clubs, or raw GCP region IDs
   await expect(page).toHaveTitle(/SwarmMap|UTBA Swarm Map/i);
   await expect(page.locator('#findHubBtn')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('a[href="/map"]').first()).toBeVisible();
+  await expect(
+    page.locator('a[href="/map"]').locator('visible=true').first(),
+  ).toBeVisible();
   await expect(page.locator('#map')).toHaveCount(0);
   await expect(page.locator('#legendTitle')).toHaveCount(0);
   const landingText = await page.locator('body').innerText();
@@ -363,12 +374,24 @@ test('deployment validation - basic elements and assets', async ({
   await expect(footerLink).toHaveAttribute('href', /^mailto:/);
   await expect(footerLink).toBeVisible();
 
-  // Verify Feedback button is present
+  // Verify Feedback button is present (expand mobile navbar menu if collapsed)
+  const navToggle = page.locator('.navbar-toggler');
+  const navMenu = page.locator('#navbarNav');
+  const toggleVisible = await navToggle.isVisible();
+  if (toggleVisible) {
+    await navToggle.click();
+    await expect(navMenu).toHaveClass(/show/);
+  }
   const feedbackBtn = page.getByRole('button', { name: /Feedback/i });
   await expect(feedbackBtn.first()).toBeVisible();
+  if (toggleVisible) {
+    await navToggle.click();
+    await expect(navMenu).not.toHaveClass(/show|collapsing/);
+  }
 
   // 3. Verify Report Modal functionality
   console.log('Verifying Report Modal...');
+  await reportBtn.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await reportBtn.click();
   const modal = page.locator('#reportSwarmModal');
   await expect(modal).toBeVisible({ timeout: 30000 });
