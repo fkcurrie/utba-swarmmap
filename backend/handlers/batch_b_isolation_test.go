@@ -34,9 +34,10 @@ func (m *mockAggregateStore) IncrementSwarmAggregate(_ context.Context, day, geo
 	c := m.cells[key]
 	c.Day = day
 	c.Geohash4 = geohash4
-	if field == "reported" {
+	switch field {
+	case "reported":
 		c.Reported++
-	} else if field == "captured" {
+	case "captured":
 		c.Captured++
 	}
 	m.cells[key] = c
