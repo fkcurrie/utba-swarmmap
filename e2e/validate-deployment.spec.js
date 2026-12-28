@@ -158,6 +158,19 @@ test('deployment validation - basic elements and assets', async ({
     /toronto-test-club|london-test-club|sydney-test-club|northamerica-northeast2|europe-west1|asia-southeast1/,
   );
 
+  // 1a. Verify landing page has no horizontal overflow on mobile (390x844)
+  const originalViewport = page.viewportSize() || { width: 1280, height: 720 };
+  await page.setViewportSize({ width: 390, height: 844 });
+  const landingOverflow = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(
+    landingOverflow.scrollWidth,
+    `Landing page overflows horizontally on 390x844 (scrollWidth=${landingOverflow.scrollWidth}, clientWidth=${landingOverflow.clientWidth})`,
+  ).toBeLessThanOrEqual(landingOverflow.clientWidth + 1);
+  await page.setViewportSize(originalViewport);
+
   // 1b. Exercise Launch a Club Hub modal submission (intercepted so Firestore stays clean)
   let capturedApplyPayload = null;
   await page.route('**/api/organizations/apply', async (route) => {
@@ -284,6 +297,18 @@ test('deployment validation - basic elements and assets', async ({
     mapHeightPx,
     `Map height should be at most 540px to avoid trapping page scroll, but got ${mapHeightPx}px`,
   ).toBeLessThanOrEqual(540);
+
+  // Verify /map has no horizontal overflow on mobile (390x844)
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mapOverflow = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(
+    mapOverflow.scrollWidth,
+    `Map page overflows horizontally on 390x844 (scrollWidth=${mapOverflow.scrollWidth}, clientWidth=${mapOverflow.clientWidth})`,
+  ).toBeLessThanOrEqual(mapOverflow.clientWidth + 1);
+  await page.setViewportSize(originalViewport);
 
   const legend = page.locator('#legendTitle');
   await expect(legend).toBeVisible({ timeout: 15000 });
