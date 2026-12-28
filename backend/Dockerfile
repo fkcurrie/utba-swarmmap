@@ -13,7 +13,7 @@ ARG BUILD_DATE=unknown
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X 'main.version=${BUILD_VERSION}' -X 'main.buildDate=${BUILD_DATE}'" -o /app/server .
 
 # STAGE 2: Create the final, minimal image
-FROM alpine:3.21.10
+FROM alpine:3.25.1
 
 # hadolint ignore=DL3017,DL3018
 RUN apk upgrade --no-cache && \
