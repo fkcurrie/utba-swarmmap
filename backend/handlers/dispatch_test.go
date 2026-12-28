@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -163,5 +164,53 @@ func TestDashboardShowsSameOrgDispatchOptionsOnlyForAdmins(t *testing.T) {
 	h.DashboardHandler(colRR, colReq)
 	if strings.Contains(colRR.Body.String(), "OPT:") || strings.Contains(colRR.Body.String(), "TEAM:") {
 		t.Fatalf("regular collector must not see dispatch options or team table:\n%s", colRR.Body.String())
+	}
+}
+
+func TestConcurrentClaimRaceSingleWinner(t *testing.T) {
+	mem := newE2EMemoryStore()
+	ctx := context.Background()
+
+	_ = mem.CreateSwarm(ctx, models.SwarmReport{
+		ID:                "sw-race",
+		OrgID:             "org-a",
+		Status:            "Reported",
+		ReportedTimestamp: time.Now(),
+	})
+
+	h := &Handlers{Store: mem}
+	c1 := &models.Session{UserID: "c-1", OrgID: "org-a", Role: "collector", Username: "c1@club-a.org"}
+	c2 := &models.Session{UserID: "c-2", OrgID: "org-a", Role: "collector", Username: "c2@club-a.org"}
+
+	start := make(chan struct{})
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for idx, sess := range []*models.Session{c1, c2} {
+		wg.Add(1)
+		go func(i int, s *models.Session) {
+			defer wg.Done()
+			<-start
+			req := httptest.NewRequest(http.MethodPost, "/claim_swarm", strings.NewReader(url.Values{"swarmID": {"sw-race"}}.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req = req.WithContext(context.WithValue(req.Context(), SessionContextKey, s))
+			rr := httptest.NewRecorder()
+			h.ClaimSwarmHandler(rr, req)
+			codes[i] = rr.Code
+		}(idx, sess)
+	}
+	close(start)
+	wg.Wait()
+
+	wins, conflicts := 0, 0
+	for _, code := range codes {
+		switch code {
+		case http.StatusSeeOther:
+			wins++
+		case http.StatusConflict:
+			conflicts++
+		}
+	}
+	if wins != 1 || conflicts != 1 {
+		t.Fatalf("expected exactly 1 win (303) and 1 conflict (409), got codes=%v", codes)
 	}
 }

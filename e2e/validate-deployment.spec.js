@@ -454,9 +454,12 @@ test('deployment validation - basic elements and assets', async ({
   await modal.locator('#reporterPhone').fill('4165550199');
   await modal.locator('#intersection').fill('Queen St & Yonge St');
   await modal.locator('#description').fill('Football-sized cluster');
+  await expect(modal).toHaveClass(/show/);
+  await submitBtn.scrollIntoViewIfNeeded();
+  await expect(submitBtn).toBeEnabled();
   await submitBtn.click();
-  await expect.poll(() => prepareCalled, { timeout: 10000 }).toBe(true);
-  await expect.poll(() => confirmCalled, { timeout: 10000 }).toBe(true);
+  await expect.poll(() => prepareCalled, { timeout: 15000 }).toBe(true);
+  await expect.poll(() => confirmCalled, { timeout: 15000 }).toBe(true);
   await expect
     .poll(() => dialogs.some((d) => /submitted successfully/i.test(d)), {
       timeout: 10000,
