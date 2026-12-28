@@ -40,7 +40,7 @@ grep -qi "^content-security-policy:" "$TMP_DIR/root.headers" || fail "Missing Co
 grep -qi "^x-content-type-options:.*nosniff" "$TMP_DIR/root.headers" || fail "Missing X-Content-Type-Options: nosniff on /"
 grep -qi "^x-frame-options:.*DENY" "$TMP_DIR/root.headers" || fail "Missing X-Frame-Options: DENY on /"
 grep -q "findHubBtn" "$TMP_DIR/root.html" || fail "Landing page / missing #findHubBtn"
-grep -q "Choose your country" "$TMP_DIR/root.html" || fail "Landing page / missing 'Choose your country' copy"
+grep -q "Where your data lives" "$TMP_DIR/root.html" || fail "Landing page / missing 'Where your data lives' copy"
 if grep -qE "toronto-test-club|london-test-club|sydney-test-club|northamerica-northeast2|europe-west1|asia-southeast1" "$TMP_DIR/root.html"; then
   fail "Landing page / leaks test-club slug or raw GCP region ID"
 fi

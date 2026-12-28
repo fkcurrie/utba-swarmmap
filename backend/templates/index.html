@@ -3,27 +3,27 @@
 
 <section class="sf-hero">
     <div class="container-xl sf-hero-inner">
-        <p class="sf-eyebrow mb-4">Global Pollinator Rescue Platform</p>
+        <p class="sf-eyebrow mb-4">Honeybee swarm reporting</p>
         <h1 class="sf-display mb-4">
-            Be the next<br>
-            swarm saved.
+            Help save<br>
+            the next swarm.
         </h1>
         <p class="sf-lead mb-5">
-            One quiet platform connecting the public with local beekeeping clubs worldwide &mdash; sovereign regional data and free for pollinators.
+            We connect people who spot a bee swarm with local beekeeping clubs. Free to use, with data stored in your country.
         </p>
         <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
             <button id="findHubBtn" type="button" class="btn sf-pill-light btn-lg">
-                <i class="fa-solid fa-location-crosshairs me-2"></i> Find My Local Hub
+                <i class="fa-solid fa-location-crosshairs me-2"></i> Find my local club
             </button>
             <a href="/map" class="btn sf-pill-ghost btn-lg">
-                Open Live Map
+                View live map
             </a>
         </div>
         <div id="routePreviewResult" class="sf-route-result mt-4" style="display: none;" role="status" aria-live="polite"></div>
         <p class="sf-hero-meta mt-4 mb-0">
-            Running a beekeeping club?
+            Run a beekeeping club?
             <button type="button" class="btn btn-link p-0 sf-link-light align-baseline" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
-                Launch a Club Hub &rarr;
+                Set up your club &rarr;
             </button>
         </p>
     </div>
@@ -32,28 +32,28 @@
 <section class="sf-band-light py-5">
     <div class="container-xl py-md-4">
         <h2 class="sf-section-title mb-5">
-            Choose your country.
+            Where your data lives
         </h2>
         <div class="row g-4 gx-xl-5">
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">LIVE TODAY</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">Canada &middot; Belgium &middot; Singapore</h3>
-                    <p class="text-muted mb-0">Swarm reports, reporter details, and photos stay hosted inside the selected country&rsquo;s database and storage.</p>
+                    <span class="sf-region-code">AVAILABLE NOW</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Canada, Belgium and Singapore</h3>
+                    <p class="text-muted mb-0">Reports, contact details and photos stay on servers in your chosen country.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">ON REQUEST</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">Dedicated country pods</h3>
-                    <p class="text-muted mb-0">Need hosting in the UK, US, Australia, New Zealand, or elsewhere? Tell us during signup and we&rsquo;ll review provisioning.</p>
+                    <span class="sf-region-code">OTHER COUNTRIES</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Local hosting on request</h3>
+                    <p class="text-muted mb-0">Based in the UK, US, Australia, New Zealand or elsewhere? Tell us when you apply and we can look at hosting locally.</p>
                 </div>
             </div>
             <div class="col-md-4">
                 <div class="sf-region-col">
-                    <span class="sf-region-code">AGENCY CONTROLS</span>
-                    <h3 class="h4 fw-bold mt-2 mb-2">Strict residency options</h3>
-                    <p class="text-muted mb-0">Associations and biosecurity agencies can disable global AI photo triage so reports never leave the host country.</p>
+                    <span class="sf-region-code">PRIVACY CONTROLS</span>
+                    <h3 class="h4 fw-bold mt-2 mb-2">Keep reports in-country</h3>
+                    <p class="text-muted mb-0">Clubs and government agencies can turn off outside AI photo checks so nothing leaves the country.</p>
                 </div>
             </div>
         </div>
@@ -63,28 +63,28 @@
 <section class="sf-band-dark py-5">
     <div class="container-xl py-md-5 text-center">
         <h2 class="sf-display-sm mx-auto mb-3">
-            Start your club hub<br>
-            in seconds.
+            Get your club online<br>
+            in minutes
         </h2>
         <p class="sf-lead mx-auto mb-4">
-            Verified onboarding, sovereign regional storage, zero map-tile fees.
+            Reviewed applications, local data storage and free maps.
         </p>
         <div class="d-flex flex-column flex-sm-row justify-content-center align-items-center gap-3">
             <button type="button" class="btn sf-pill-light btn-lg" data-bs-toggle="modal" data-bs-target="#applyOrgModal">
-                Launch a Club Hub
+                Apply for your club
             </button>
-            <a href="/login" class="sf-link-light">Collector sign in &rarr;</a>
+            <a href="/login" class="sf-link-light">Collector sign-in &rarr;</a>
         </div>
     </div>
 </section>
 
-<!-- Club Hub Application Modal -->
+<!-- Club Application Modal -->
 <div class="modal fade" id="applyOrgModal" tabindex="-1" role="dialog" aria-labelledby="applyOrgModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
             <div class="modal-header border-0 pt-4 px-4 pb-0">
                 <h5 class="modal-title fw-bold" id="applyOrgModalLabel">
-                    <i class="fa-solid fa-globe me-2 text-warning"></i> Launch a Club Hub
+                    <i class="fa-solid fa-globe me-2 text-warning"></i> Set up your club
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -92,36 +92,36 @@
                 <form id="applyOrgForm">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label for="orgName" class="form-label fw-bold small text-uppercase">Club / Association Name</label>
+                            <label for="orgName" class="form-label fw-bold small text-uppercase">Club or association name</label>
                             <input type="text" class="form-control" id="orgName" required maxlength="120" placeholder="e.g. Cotswolds Beekeepers Association">
                         </div>
                         <div class="col-md-7">
-                            <label for="orgSlug" class="form-label fw-bold small text-uppercase">Short URL Slug</label>
+                            <label for="orgSlug" class="form-label fw-bold small text-uppercase">Short web address</label>
                             <input type="text" class="form-control" id="orgSlug" required pattern="[a-z0-9][a-z0-9\-]{2,48}[a-z0-9]" placeholder="e.g. cotswolds-bees">
                         </div>
                         <div class="col-md-5">
-                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Initial Hosting</label>
+                            <label for="orgRegion" class="form-label fw-bold small text-uppercase">Hosting region</label>
                             <select id="orgRegion" class="form-select" required>
-                                <option value="nam">Canada (ca.)</option>
-                                <option value="eur">Belgium (be.)</option>
-                                <option value="apj">Singapore (sg.)</option>
+                                <option value="nam">Canada (ca.beeswarmmap.org)</option>
+                                <option value="eur">Belgium (be.beeswarmmap.org)</option>
+                                <option value="apj">Singapore (sg.beeswarmmap.org)</option>
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label for="orgCountry" class="form-label fw-bold small text-uppercase">Preferred Country (ISO)</label>
-                            <input type="text" class="form-control" id="orgCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="e.g. CA, BE, SG, GB, AU, US">
-                            <div class="form-text small">Leave blank for initial hosting, or request a dedicated country pod.</div>
+                            <label for="orgCountry" class="form-label fw-bold small text-uppercase">Country code (optional)</label>
+                            <input type="text" class="form-control" id="orgCountry" maxlength="2" pattern="[A-Za-z]{2}" placeholder="e.g. GB, AU or US">
+                            <div class="form-text small">Two letters, such as GB, AU or US, to request local hosting.</div>
                         </div>
                         <div class="col-md-6 d-flex align-items-center">
                             <div class="form-check mt-md-3">
                                 <input class="form-check-input" type="checkbox" id="orgDisableGlobalAI">
                                 <label class="form-check-label small" for="orgDisableGlobalAI">
-                                    In-country AI only (disable global AI triage)
+                                    Keep photo checks inside this country
                                 </label>
                             </div>
                         </div>
                         <div class="col-12">
-                            <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator Email</label>
+                            <label for="orgEmail" class="form-label fw-bold small text-uppercase">Coordinator email</label>
                             <input type="email" class="form-control" id="orgEmail" required placeholder="swarm@yourclub.org">
                         </div>
                         <div class="col-md-4">
@@ -142,7 +142,7 @@
             </div>
             <div class="modal-footer border-0 px-4 pb-4 pt-0">
                 <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" form="applyOrgForm" class="btn btn-dark fw-bold px-4 rounded-pill" id="applyOrgSubmitBtn">Submit Application</button>
+                <button type="submit" form="applyOrgForm" class="btn btn-dark fw-bold px-4 rounded-pill" id="applyOrgSubmitBtn">Send application</button>
             </div>
         </div>
     </div>
@@ -250,9 +250,9 @@
                 if (resp.ok) {
                     statusEl.className = 'alert alert-success mt-3 mb-0 small';
                     statusEl.textContent =
-                        'Application submitted! Your hub (' +
+                        'Application received. Your club (' +
                         (body.slug || payload.slug) +
-                        ') is pending platform review.';
+                        ') is waiting for review.';
                     form.reset();
                 } else {
                     statusEl.className = 'alert alert-danger mt-3 mb-0 small';

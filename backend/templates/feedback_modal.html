@@ -4,7 +4,7 @@
         <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
             <div class="modal-header border-0 pt-4 px-4 pb-0">
                 <h5 class="modal-title fw-800" id="feedbackModalLabel">
-                    <i class="fa-solid fa-comment-dots me-2 text-warning"></i> Give Feedback
+                    <i class="fa-solid fa-comment-dots me-2 text-warning"></i> Send feedback
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -32,7 +32,7 @@
             </div>
             <div class="modal-footer border-0 p-4">
                 <button type="button" class="btn btn-light fw-bold" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" form="feedbackForm" id="submitFeedbackBtn" class="btn btn-primary px-4 fw-bold shadow-sm">Submit Feedback</button>
+                <button type="submit" form="feedbackForm" id="submitFeedbackBtn" class="btn btn-primary px-4 fw-bold shadow-sm">Send feedback</button>
             </div>
         </div>
     </div>
@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 const modal = bootstrap.Modal.getInstance(feedbackModal);
                 modal.hide();
                 feedbackForm.reset();
-                alert('Thank you for your feedback! Your request has been submitted successfully to our team.');
+                alert('Thanks — we have received your feedback.');
             })
             .catch(error => {
                 console.error('Error submitting feedback:', error);
