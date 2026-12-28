@@ -27,6 +27,7 @@ type Handlers struct {
 	Store               store.Storer
 	PlatformStore       store.PlatformStorer
 	OrgStore            store.OrgStorer
+	AggregateStore      store.AggregateStorer
 	SwarmService        service.SwarmService
 	LocationService     LocationService
 	GitHubService       GitHubService
@@ -95,6 +96,19 @@ func (h *Handlers) jsonError(w http.ResponseWriter, message string, code int) {
 	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
 		slog.Error("Failed to encode JSON error response", "error", err, "message", h.sanitize(message)) // #nosec G706
 	}
+}
+
+// sameOrgScope enforces strict club-level tenant isolation.
+// site_admin can view all clubs and legacy unassigned records (orgID=="");
+// club collectors and collector_admins may access only documents matching their own orgID.
+func sameOrgScope(session *models.Session, docOrgID string) bool {
+	if session == nil {
+		return false
+	}
+	if session.Role == "site_admin" {
+		return true
+	}
+	return session.OrgID == docOrgID
 }
 
 func (h *Handlers) sanitize(s string) string {

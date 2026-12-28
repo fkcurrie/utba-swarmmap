@@ -230,6 +230,7 @@ func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) createSessionAndRedirect(w http.ResponseWriter, r *http.Request, user *models.User, authProvider string) {
 	session := models.Session{
 		UserID:       user.ID,
+		OrgID:        user.OrgID,
 		Username:     user.Email,
 		Role:         user.Role,
 		AuthProvider: authProvider,

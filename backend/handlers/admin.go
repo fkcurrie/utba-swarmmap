@@ -140,6 +140,10 @@ func (h *Handlers) ApproveUserHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "User not found", http.StatusNotFound)
 		return
 	}
+	if !sameOrgScope(session, target.OrgID) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
 	if session.Role != "site_admin" && (target.Status != "pending" || target.Role != "collector") {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
@@ -193,7 +197,7 @@ func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "User not found", http.StatusNotFound)
 		return
 	}
-	if target.Role == "site_admin" {
+	if target.Role == "site_admin" || !sameOrgScope(session, target.OrgID) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
@@ -311,6 +315,9 @@ func (h *Handlers) CollectorAdminHandler(w http.ResponseWriter, r *http.Request)
 	var pendingUsers []models.User
 	var allCollectors []models.User
 	for _, user := range allUsers {
+		if !sameOrgScope(session, user.OrgID) {
+			continue
+		}
 		switch user.Status {
 		case "pending":
 			pendingUsers = append(pendingUsers, user)

@@ -7,6 +7,9 @@ import "time"
 // SwarmReport defines the structure for a swarm report (matches Firestore document)
 type SwarmReport struct {
 	ID                     string    `firestore:"-" json:"id"` // Firestore doc ID, not stored in doc fields
+	OrgID                  string    `firestore:"orgID,omitempty" json:"orgID,omitempty"`
+	Geohash4               string    `firestore:"geohash4,omitempty" json:"geohash4,omitempty"`
+	ExpireAt               time.Time `firestore:"expireAt,omitempty" json:"-"`
 	Latitude               float64   `firestore:"latitude" json:"latitude"`
 	Longitude              float64   `firestore:"longitude" json:"longitude"`
 	Description            string    `firestore:"description" json:"description"`
@@ -32,6 +35,7 @@ type SwarmReport struct {
 // User defines the structure for swarm collectors and admins
 type User struct {
 	ID                  string    `json:"id" firestore:"-"`
+	OrgID               string    `json:"orgID,omitempty" firestore:"orgID,omitempty"`
 	Email               string    `json:"email" firestore:"email"`
 	Phone               string    `json:"phone" firestore:"phone"`
 	Name                string    `json:"name" firestore:"name"`
@@ -55,6 +59,7 @@ type User struct {
 // Session defines user session structure
 type Session struct {
 	UserID       string    `json:"userID"`
+	OrgID        string    `json:"orgID,omitempty" firestore:"orgID,omitempty"`
 	Username     string    `json:"username"`
 	Role         string    `json:"role"`
 	AuthProvider string    `json:"authProvider,omitempty" firestore:"authProvider,omitempty"` // "google" or "password"

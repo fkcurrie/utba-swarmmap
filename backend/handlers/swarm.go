@@ -18,6 +18,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/orgs"
 	"github.com/fkcurrie/utba-swarmmap/store"
 	"github.com/google/uuid"
 )
@@ -227,9 +228,40 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	now := time.Now()
+	now := time.Now().UTC()
+	geohash4 := orgs.EncodeGeohash(lat, lon, 4)
+	matchedOrgID := ""
+	retentionDays := 30
+	shareStats := true
+	if h.OrgStore != nil {
+		if allOrgs, orgErr := h.OrgStore.ListOrganizations(r.Context()); orgErr == nil {
+			verified := make([]models.Organization, 0, len(allOrgs))
+			for _, o := range allOrgs {
+				if o.Status == "verified" && !o.IsTest {
+					verified = append(verified, o)
+				}
+			}
+			match := orgs.MatchOrganizations(models.GeoPoint{Lat: lat, Lng: lon}, verified)
+			if !match.Uncovered && len(match.MatchedOrgIDs) > 0 {
+				matchedOrgID = match.MatchedOrgIDs[0]
+				for _, o := range verified {
+					if o.ID == matchedOrgID {
+						if o.RetentionDays > 0 {
+							retentionDays = o.RetentionDays
+						}
+						shareStats = o.SharesAnonymisedStats()
+						break
+					}
+				}
+			}
+		}
+	}
+
 	report := models.SwarmReport{
 		ID:                   swarmID,
+		OrgID:                matchedOrgID,
+		Geohash4:             geohash4,
+		ExpireAt:             now.AddDate(0, 0, retentionDays),
 		Description:          description,
 		Status:               "Reported",
 		DisplayStatus:        "Reported",
@@ -255,6 +287,11 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Error creating swarm in store", "error", err)
 		h.jsonError(w, "Failed to save report", http.StatusInternalServerError)
 		return
+	}
+	if h.AggregateStore != nil && shareStats && geohash4 != "" {
+		if aggErr := h.AggregateStore.IncrementSwarmAggregate(r.Context(), now.Format("2006-01-02"), geohash4, "reported"); aggErr != nil {
+			slog.Warn("Failed to increment swarm aggregate", "error", aggErr)
+		}
 	}
 
 	// Handle direct file uploads after reserving the document
@@ -379,11 +416,21 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	currentTime := time.Now()
+	currentTime := time.Now().UTC()
 	trimmedNotes := strings.TrimSpace(updateReq.BeekeeperNotes)
+	var capturedGeo4, capturedOrgID string
+	newlyCaptured := false
 	err := h.Store.MutateSwarm(r.Context(), updateReq.ID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !sameOrgScope(session, current.OrgID) {
+			return nil, errSwarmForbidden
+		}
 		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
 			return nil, errSwarmForbidden
+		}
+		if updateReq.Status == "Captured" && current.Status != "Captured" {
+			newlyCaptured = true
+			capturedGeo4 = current.Geohash4
+			capturedOrgID = current.OrgID
 		}
 		updates := []firestore.Update{
 			{Path: "status", Value: updateReq.Status},
@@ -394,6 +441,24 @@ func (h *Handlers) UpdateSwarmStatusHandler(w http.ResponseWriter, r *http.Reque
 		}
 		return updates, nil
 	})
+	if err == nil && newlyCaptured && h.AggregateStore != nil && capturedGeo4 != "" {
+		shareStats := true
+		if h.OrgStore != nil && capturedOrgID != "" {
+			if allOrgs, orgErr := h.OrgStore.ListOrganizations(r.Context()); orgErr == nil {
+				for _, o := range allOrgs {
+					if o.ID == capturedOrgID {
+						shareStats = o.SharesAnonymisedStats()
+						break
+					}
+				}
+			}
+		}
+		if shareStats {
+			if aggErr := h.AggregateStore.IncrementSwarmAggregate(r.Context(), currentTime.Format("2006-01-02"), capturedGeo4, "captured"); aggErr != nil {
+				slog.Warn("Failed to increment captured swarm aggregate", "error", aggErr)
+			}
+		}
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
@@ -443,6 +508,9 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !sameOrgScope(session, current.OrgID) {
+			return nil, errSwarmForbidden
+		}
 		switch action {
 		case "assign":
 			if !isSwarmAdmin(session) && current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
@@ -510,6 +578,9 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !sameOrgScope(session, current.OrgID) {
+			return nil, errSwarmForbidden
+		}
 		if current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
 			return nil, errSwarmConflict
 		}
@@ -527,6 +598,8 @@ func (h *Handlers) ClaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			http.Error(w, "Swarm not found", http.StatusNotFound)
+		case errors.Is(err, errSwarmForbidden):
+			http.Error(w, "Forbidden", http.StatusForbidden)
 		case errors.Is(err, errSwarmConflict):
 			http.Error(w, "Swarm is already claimed or unavailable", http.StatusConflict)
 		default:
@@ -560,6 +633,9 @@ func (h *Handlers) UnclaimSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
+		if !sameOrgScope(session, current.OrgID) {
+			return nil, errSwarmForbidden
+		}
 		if !isSwarmAdmin(session) && current.AssignedCollectorID != session.UserID {
 			return nil, errSwarmForbidden
 		}
