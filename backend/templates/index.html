@@ -376,8 +376,9 @@
 
         if (!form || !statusEl || !submitBtn) return;
 
-        var helpers = globalThis.SwarmMapHelpers;
+        // helpers.js loads in footer.html (after this inline script), so look up SwarmMapHelpers at call time.
         var slugify = function (val) {
+            var helpers = globalThis.SwarmMapHelpers;
             if (helpers && helpers.slugifyClubName) {
                 return helpers.slugifyClubName(val);
             }
@@ -437,9 +438,22 @@
                 fallbackPod: opt.getAttribute('data-fallback') || 'nam',
                 live: opt.getAttribute('data-live') === 'true',
             } : null);
+            var helpers = globalThis.SwarmMapHelpers;
+            var fallbackSummary = (function () {
+                if (!spec || !spec.countryCode) {
+                    return { live: false, fallbackPod: 'nam', message: 'Choose your country to see where your club data will live.', canRequestLocal: false };
+                }
+                var hubLabels = { nam: 'Canada', eur: 'Belgium', apj: 'Singapore' };
+                var pod = hubLabels[spec.fallbackPod] ? spec.fallbackPod : 'nam';
+                var name = spec.countryName || spec.countryCode;
+                if (spec.live) {
+                    return { live: true, fallbackPod: pod, message: 'Hosted locally in ' + name + '.', canRequestLocal: false };
+                }
+                return { live: false, fallbackPod: pod, message: 'No ' + name + ' server yet — your club can start on ' + hubLabels[pod] + ' today.', canRequestLocal: true };
+            })();
             var summary = helpers && helpers.formatCountryHostingSummary
                 ? helpers.formatCountryHostingSummary(spec)
-                : { live: false, fallbackPod: 'nam', message: 'Choose your country to see where your club data will live.', canRequestLocal: false };
+                : fallbackSummary;
             regionHidden.value = summary.fallbackPod;
             hostingSummary.textContent = summary.message;
             hostingSummary.className = summary.live
