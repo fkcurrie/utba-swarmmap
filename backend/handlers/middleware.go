@@ -257,8 +257,10 @@ func NewRateLimitMiddleware(maxReqs int, window time.Duration) func(http.Handler
 
 func clientIP(r *http.Request) string {
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if idx := strings.IndexByte(xff, ','); idx >= 0 {
-			return strings.TrimSpace(xff[:idx])
+		// On Cloud Run, the Google Front End appends the real client IP on the right;
+		// taking the leftmost entry lets callers spoof arbitrary rate-limit buckets.
+		if idx := strings.LastIndexByte(xff, ','); idx >= 0 {
+			return strings.TrimSpace(xff[idx+1:])
 		}
 		return strings.TrimSpace(xff)
 	}

@@ -824,10 +824,7 @@ document.addEventListener('DOMContentLoaded', function () {
           'reporterPhone',
           document.getElementById('reporterPhone').value,
         );
-        const visitorId = localStorage.getItem('utba_visitor_id');
-        if (visitorId && visitorId !== 'null') {
-          confirmFormData.append('reporterSessionId', visitorId);
-        }
+        // Reporter session attribution is derived server-side from the HttpOnly cookie.
 
         if (prepareData.mediaURLs) {
           prepareData.mediaURLs.forEach((url) => {

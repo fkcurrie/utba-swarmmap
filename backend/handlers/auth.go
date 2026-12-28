@@ -3,6 +3,7 @@
 package handlers
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -133,7 +134,8 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	}
 
 	if existingUser != nil {
-		h.renderRegisterPageWithError(w, "User with this email already exists")
+		// Return the same confirmation as new registrations to prevent email enumeration.
+		h.renderMessagePage(w, "Application Submitted", "Your application has been submitted. If this email is eligible, check your inbox to verify your account.")
 		return
 	}
 
@@ -361,7 +363,10 @@ func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request)
 	// Limit request body size to prevent memory exhaustion
 	r.Body = http.MaxBytesReader(w, r.Body, 1048576) // 1MB
 
-	email := r.FormValue("email")
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
+	if addr, err := mail.ParseAddress(email); err == nil && addr.Address != "" {
+		email = strings.ToLower(addr.Address)
+	}
 
 	ctx := r.Context()
 	user, err := h.Store.GetUserByEmail(ctx, email)
@@ -459,6 +464,7 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 		"password_hash":          string(hashedPassword),
 		"reset_token":            "",
 		"reset_token_expires_at": time.Time{},
+		"token_version":          user.TokenVersion + 1,
 	})
 	if err != nil {
 		slog.Error("Error updating user password", "error", err, "userID", h.sanitize(user.ID)) // #nosec G706
@@ -518,9 +524,9 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
 
-	// Verify state to prevent CSRF
+	// Verify state using constant-time comparison to prevent CSRF and timing leaks.
 	cookie, err := r.Cookie("oauth_state")
-	if err != nil || cookie == nil || cookie.Value == "" || cookie.Value != state {
+	if err != nil || cookie == nil || cookie.Value == "" || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(state)) != 1 {
 		slog.Warn("Invalid OAuth state", "hasCookie", cookie != nil && cookie.Value != "", "hasState", state != "")
 		http.Error(w, "Invalid state parameter", http.StatusUnauthorized)
 		return
@@ -555,11 +561,22 @@ func (h *Handlers) GoogleCallbackHandler(w http.ResponseWriter, r *http.Request)
 	defer func() { _ = resp.Body.Close() }()
 
 	var userInfo struct {
-		Email string `json:"email"`
-		Name  string `json:"name"`
+		Email         string `json:"email"`
+		Name          string `json:"name"`
+		VerifiedEmail bool   `json:"verified_email"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&userInfo); err != nil {
 		slog.Error("Failed to decode user info", "error", err)
+		http.Error(w, "Failed to get user info", http.StatusInternalServerError)
+		return
+	}
+	if !userInfo.VerifiedEmail {
+		slog.Warn("Rejected Google OAuth login with unverified email")
+		http.Error(w, "Email address is not verified", http.StatusForbidden)
+		return
+	}
+	userInfo.Email = strings.ToLower(strings.TrimSpace(userInfo.Email))
+	if userInfo.Email == "" {
 		http.Error(w, "Failed to get user info", http.StatusInternalServerError)
 		return
 	}

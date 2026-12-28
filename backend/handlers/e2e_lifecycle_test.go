@@ -274,7 +274,7 @@ func (m *e2eMemoryStore) UpdateUser(_ context.Context, userID string, updates []
 			u.Role, _ = upd.Value.(string)
 		case "emailVerified":
 			u.EmailVerified, _ = upd.Value.(bool)
-		case "tokenVersion":
+		case "token_version":
 			u.TokenVersion, _ = upd.Value.(int)
 		}
 	}
@@ -457,10 +457,10 @@ func TestE2EFullMultiRoleLifecycleAndSouthAfricaOnboarding(t *testing.T) {
 		"intersection": {"Queen St & Yonge St"},
 		"reporterName": {"Jane Public"},
 		"reporterPhone": {"4165550101"},
-		"reporterSessionId": {"pub-visitor-1"},
 	}
 	confReq := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(confirmForm.Encode()))
 	confReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	confReq.AddCookie(&http.Cookie{Name: "reporter_session", Value: "pub-visitor-1"})
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, confReq)
 	if rr.Code != http.StatusOK {
@@ -511,8 +511,18 @@ func TestE2EFullMultiRoleLifecycleAndSouthAfricaOnboarding(t *testing.T) {
 	dupEmailReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rr = httptest.NewRecorder()
 	mux.ServeHTTP(rr, dupEmailReq)
-	if !strings.Contains(rr.Body.String(), "already exists") {
-		t.Fatalf("expected case-insensitive duplicate rejection on register")
+	if strings.Contains(rr.Body.String(), "already exists") || !strings.Contains(rr.Body.String(), "Application Submitted") {
+		t.Fatalf("expected non-enumerating generic confirmation on duplicate register, got: %s", rr.Body.String())
+	}
+	usersAfterDup, _ := mem.GetAllUsers(ctx)
+	countCol := 0
+	for _, u := range usersAfterDup {
+		if u.Email == "collector@example.org" {
+			countCol++
+		}
+	}
+	if countCol != 1 {
+		t.Fatalf("expected duplicate case-insensitive email not to create second user, got %d", countCol)
 	}
 
 	// Site admin cannot promote an unapproved pending user.
