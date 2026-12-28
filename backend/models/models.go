@@ -22,6 +22,7 @@ type SwarmReport struct {
 	CapturedMediaURLs      []string  `firestore:"capturedMediaURLs,omitempty" json:"capturedMediaURLs,omitempty"`
 	BeekeeperNotes         string    `firestore:"beekeeperNotes,omitempty" json:"beekeeperNotes,omitempty"`
 	DisplayStatus          string    `firestore:"-" json:"displayStatus,omitempty"` // Transient, for frontend logic
+	PossibleDuplicate      bool      `firestore:"possibleDuplicate,omitempty" json:"possibleDuplicate,omitempty"`
 	NearestIntersection    string    `firestore:"nearestIntersection,omitempty" json:"nearestIntersection,omitempty"`
 	AssignedCollectorID    string    `firestore:"assignedCollectorID,omitempty" json:"assignedCollectorID,omitempty"`
 	AssignedCollectorEmail string    `firestore:"assignedCollectorEmail,omitempty" json:"assignedCollectorEmail,omitempty"`

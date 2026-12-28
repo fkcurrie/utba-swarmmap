@@ -166,6 +166,15 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	swarmID := parsedID.String()
 
+	turnstileToken := r.FormValue("turnstileToken")
+	if turnstileToken == "" {
+		turnstileToken = r.FormValue("cf-turnstile-response")
+	}
+	if code, msg := h.verifyTurnstileIfEnabled(r, turnstileToken); code != 0 {
+		h.jsonError(w, msg, code)
+		return
+	}
+
 	// Validate required fields
 	description := r.FormValue("description")
 	if description == "" {
@@ -229,6 +238,17 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().UTC()
+	possibleDuplicate := false
+	if existing, listErr := h.Store.GetAllSwarms(r.Context()); listErr == nil {
+		rateLimited, dup := evaluateSwarmSpam(existing, reporterPhone, lat, lon, now)
+		if rateLimited {
+			h.jsonError(w, "Too many reports from this phone number recently — please call your local club directly if urgent.", http.StatusTooManyRequests)
+			return
+		}
+		possibleDuplicate = dup
+	} else {
+		slog.Warn("Unable to check recent swarms for spam/duplicate signals", "error", listErr)
+	}
 	geohash4 := orgs.EncodeGeohash(lat, lon, 4)
 	matchedOrgID := ""
 	retentionDays := 30
@@ -265,6 +285,7 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		Description:          description,
 		Status:               "Reported",
 		DisplayStatus:        "Reported",
+		PossibleDuplicate:    possibleDuplicate,
 		Latitude:             lat,
 		Longitude:            lon,
 		NearestIntersection:  nearestIntersection,
@@ -366,6 +387,7 @@ var (
 		"Verified": true,
 		"Claimed":  true,
 		"Captured": true,
+		"Spam":     true,
 	}
 )
 
