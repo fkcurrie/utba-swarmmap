@@ -41,7 +41,7 @@ jobs:
 
       - name: Configure Docker
         run: |
-          gcloud auth configure-docker us-central1-docker.pkg.dev,northamerica-northeast2-docker.pkg.dev,europe-west1-docker.pkg.dev,asia-southeast1-docker.pkg.dev --quiet
+          gcloud auth configure-docker us-central1-docker.pkg.dev,northamerica-northeast2-docker.pkg.dev,europe-west1-docker.pkg.dev,asia-southeast1-docker.pkg.dev,africa-south1-docker.pkg.dev --quiet
 
       - name: Pre-Promotion Trivy Gate (High/Critical)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -107,6 +107,35 @@ jobs:
               --to-latest --quiet
             echo "Promoted ${PROJECT} to 100% (${IMAGE_TAG})"
           done
+
+          echo "=== Promoting swarmmap-c-za (swarmmap-core / africa-south1) ==="
+          ZA_IMG="africa-south1-docker.pkg.dev/swarmmap-core/${REPO}/backend:${IMAGE_TAG}"
+          docker tag "$SRC_IMG" "$ZA_IMG"
+          docker push "$ZA_IMG"
+          gcloud run deploy "swarmmap-c-za" \
+            --project="swarmmap-core" --region="africa-south1" --image="$ZA_IMG" \
+            --no-traffic --tag=canary \
+            --min-instances=0 --max-instances=1 \
+            --memory=256Mi --cpu=1 --cpu-throttling --quiet
+          ZA_CANARY_URL=$(gcloud run services describe "swarmmap-c-za" \
+            --project="swarmmap-core" --region="africa-south1" \
+            --format="json(status.traffic)" --quiet | jq -r '.status.traffic[] | select(.tag=="canary") | .url')
+          if [ -z "$ZA_CANARY_URL" ]; then
+            echo "Error: could not resolve canary tag URL for swarmmap-c-za"
+            exit 1
+          fi
+          CHECK_REGION_REDIRECTS=false ./scripts/smoke-check-release.sh "$ZA_CANARY_URL"
+          gcloud run services update-traffic "swarmmap-c-za" \
+            --project="swarmmap-core" --region="africa-south1" \
+            --to-tags=canary=10 --quiet
+          ZA_LIVE_URL=$(gcloud run services describe "swarmmap-c-za" \
+            --project="swarmmap-core" --region="africa-south1" \
+            --format="value(status.url)" --quiet)
+          CHECK_REGION_REDIRECTS=false ./scripts/smoke-check-release.sh "$ZA_LIVE_URL"
+          gcloud run services update-traffic "swarmmap-c-za" \
+            --project="swarmmap-core" --region="africa-south1" \
+            --to-latest --quiet
+          echo "Promoted swarmmap-c-za to 100% (${IMAGE_TAG})"
 
           CHECK_CANONICAL_APEX="https://beeswarmmap.org" CHECK_REGION_REDIRECTS=true ./scripts/smoke-check-release.sh "https://www.beeswarmmap.org"
           for HOST in "https://ca.beeswarmmap.org" "https://be.beeswarmmap.org" "https://sg.beeswarmmap.org"; do

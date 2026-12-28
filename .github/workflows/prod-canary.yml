@@ -1,0 +1,115 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+---
+name: Production Live-Pod Canary
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      full_check:
+        description: 'Run daily link integrity and TLS expiry checks'
+        required: false
+        type: boolean
+        default: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  canary:
+    name: Smoke, Link & TLS Check (All 6 Pods)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Smoke-Check All 6 Live Pods
+        id: smoke
+        run: |
+          set -u
+          chmod +x scripts/smoke-check-release.sh
+          FAIL_LOG=/tmp/canary-failures.txt
+          : > "$FAIL_LOG"
+
+          for target in \
+            "https://www.beeswarmmap.org|true|https://beeswarmmap.org" \
+            "https://ca.beeswarmmap.org|false|" \
+            "https://be.beeswarmmap.org|false|" \
+            "https://sg.beeswarmmap.org|false|" \
+            "https://staging.beeswarmmap.org|false|" \
+            "https://swarmmap-c-za-ed6wh4bkia-bq.a.run.app|false|"; do
+            IFS="|" read -r HOST CHECK_REDIR APEX <<< "$target"
+            echo "=== Checking ${HOST} ==="
+            if ! CHECK_REGION_REDIRECTS="$CHECK_REDIR" CHECK_CANONICAL_APEX="$APEX" ./scripts/smoke-check-release.sh "$HOST"; then
+              echo "SMOKE_FAIL: ${HOST}" >> "$FAIL_LOG"
+            fi
+          done
+
+          # Daily link integrity & TLS expiry check (runs 00:00-05:59 UTC or manual dispatch).
+          HOUR_UTC=$(date -u +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$HOUR_UTC" -lt 6 ]; then
+            echo "=== Daily link integrity check ==="
+            for path in "/" "/map" "/privacy" "/terms" "/about" "/login"; do
+              CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "https://www.beeswarmmap.org${path}" || echo "000")
+              echo "  ${path} -> ${CODE}"
+              if [ "$CODE" != "200" ]; then
+                echo "LINK_FAIL: https://www.beeswarmmap.org${path} returned ${CODE}" >> "$FAIL_LOG"
+              fi
+            done
+            if ! curl -fsS --max-time 15 "https://www.beeswarmmap.org/" | grep -q "mailto:contact@beeswarmmap.org"; then
+              echo "LINK_FAIL: missing mailto:contact@beeswarmmap.org on /" >> "$FAIL_LOG"
+            fi
+
+            echo "=== Daily TLS certificate expiry check ==="
+            for domain in "www.beeswarmmap.org" "ca.beeswarmmap.org" "be.beeswarmmap.org" "sg.beeswarmmap.org" "staging.beeswarmmap.org"; do
+              EXP_RAW=$(echo | openssl s_client -servername "$domain" -connect "${domain}:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2 || true)
+              if [ -z "$EXP_RAW" ]; then
+                echo "TLS_FAIL: ${domain} (could not read certificate)" >> "$FAIL_LOG"
+                continue
+              fi
+              EXP_EPOCH=$(date -d "$EXP_RAW" +%s)
+              NOW_EPOCH=$(date -u +%s)
+              DAYS_LEFT=$(( (EXP_EPOCH - NOW_EPOCH) / 86400 ))
+              echo "  ${domain}: ${DAYS_LEFT} days remaining"
+              if [ "$DAYS_LEFT" -lt 7 ]; then
+                echo "TLS_FAIL: ${domain} expires in ${DAYS_LEFT} days (${EXP_RAW})" >> "$FAIL_LOG"
+              elif [ "$DAYS_LEFT" -lt 21 ]; then
+                echo "::warning title=TLS expiring soon::${domain} expires in ${DAYS_LEFT} days"
+              fi
+            done
+          fi
+
+          if [ -s "$FAIL_LOG" ]; then
+            cat "$FAIL_LOG"
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "failed=false" >> "$GITHUB_OUTPUT"
+
+      - name: Report Failure or Auto-Close Recovery Issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FAILED: ${{ steps.smoke.outcome == 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          EXISTING=$(gh issue list --label prod-canary --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ "$FAILED" = "true" ]; then
+            SUMMARY=$(cat /tmp/canary-failures.txt 2>/dev/null || echo "One or more canary checks failed.")
+            BODY=$(printf "Scheduled live-pod canary detected failure(s):\n\n\`\`\`\n%s\n\`\`\`\n\nRun: %s" "$SUMMARY" "$RUN_URL")
+            if [ -n "$EXISTING" ]; then
+              gh issue comment "$EXISTING" --body "$BODY"
+            else
+              gh label create prod-canary --color d73a4a --description "Automated live-pod canary alerts" 2>/dev/null || true
+              gh issue create --title "Production canary alert: live pod check failed" --label prod-canary --body "$BODY"
+            fi
+          elif [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "All 6 live pods passed canary checks again: ${RUN_URL}"
+          fi
