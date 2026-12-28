@@ -9,6 +9,11 @@ on:
         description: 'Verified backend image tag (commit SHA or release tag) to promote'
         required: true
         type: string
+      override_qa_gate:
+        description: 'Emergency only: bypass latest staging QA gate check'
+        required: false
+        type: boolean
+        default: false
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
@@ -18,8 +23,35 @@ env:
   REPO: swarmmap-repo
 
 jobs:
+  qa-gate:
+    name: Verify Staging QA Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check Latest Staging QA Run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          OVERRIDE: ${{ inputs.override_qa_gate }}
+        run: |
+          set -euo pipefail
+          if [ "$OVERRIDE" = "true" ]; then
+            echo "::warning title=QA Gate Overridden::Emergency override_qa_gate=true used for ${IMAGE_TAG}"
+            exit 0
+          fi
+          CONCLUSION=$(gh run list --workflow "staging-qa.yml" --limit 1 --json conclusion --jq '.[0].conclusion // "none"')
+          echo "Latest staging-qa.yml conclusion: ${CONCLUSION}"
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "::error::Staging QA gate did not pass (latest conclusion: ${CONCLUSION}). Run Staging QA first or set override_qa_gate=true for emergencies."
+            exit 1
+          fi
+
   promote:
-    name: Canary Promote (NAM -> EUR -> APJ -> Core)
+    name: Canary Promote (NAM -> EUR -> APJ -> Core + ZA)
+    needs: qa-gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

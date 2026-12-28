@@ -107,7 +107,7 @@ jobs:
         run: npx stylelint "frontend/static/css/**/*.css"
 
       - name: JS Unit Tests (node --test)
-        run: node --test "frontend/static/js/*.test.js"
+        run: node --test "frontend/static/js/*.test.js" "scripts/gemini-qa/*.test.mjs"
 
       - name: Dependency Audit (npm audit)
         run: npm audit --audit-level=high
