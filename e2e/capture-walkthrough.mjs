@@ -149,10 +149,12 @@ async function main() {
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          label: 'wasp_or_hornet',
-          confidence: 0.94,
-          status: 'ok',
-          warning:
+          enabled: true,
+          skipped: false,
+          category: 'wasp_or_hornet',
+          confidence: 'high',
+          warn: true,
+          message:
             'This looks more like a wasp or hornet nest than a honeybee swarm. Volunteer beekeepers usually cannot remove wasps.',
         }),
       });

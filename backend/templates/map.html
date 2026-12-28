@@ -14,7 +14,7 @@
 
     <div class="sf-map-frame position-relative rounded-4 overflow-hidden">
         <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
-        <div class="position-absolute top-0 end-0 m-3 d-none d-md-flex gap-2" style="z-index: 2;">
+        <div class="position-absolute top-0 mt-2 d-none d-md-flex gap-2" style="z-index: 2; right: 52px;">
             <button id="btnRecentre" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
                 <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
             </button>
@@ -58,7 +58,7 @@
 
     <!-- Report Swarm Modal -->
     <div class="modal fade" id="reportSwarmModal" tabindex="-1" role="dialog" aria-labelledby="reportSwarmModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
             <div class="modal-content border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
                 <div class="modal-header border-0 pt-4 px-4 pb-0">
                     <h5 class="modal-title fw-800" id="reportSwarmModalLabel">
