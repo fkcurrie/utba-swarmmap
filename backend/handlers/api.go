@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 func (h *Handlers) VisitsAPIHandler(w http.ResponseWriter, r *http.Request) {
@@ -60,11 +61,31 @@ func (h *Handlers) TrackVisitHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Avoid counting repeated refreshes from the same browser on the same UTC day
+	// without storing UUID arrays in Firestore.
+	today := time.Now().UTC().Format("2006-01-02")
+	if cookie, err := r.Cookie("visit_day"); err == nil && cookie.Value == today {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "already_counted"})
+		return
+	}
+
 	if err := h.Store.TrackVisit(r.Context(), reqBody.VisitorID); err != nil {
 		slog.Error("Failed to track visit", "error", err) // #nosec G706
 		h.jsonError(w, "Failed to track visit", http.StatusInternalServerError)
 		return
 	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "visit_day",
+		Value:    today,
+		Path:     "/",
+		MaxAge:   86400,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log/slog"
 	"strings"
@@ -75,37 +76,37 @@ const (
 	usersCollection    = "users"
 	sessionsCollection = "sessions"
 	visitsCollection   = "visits"
+	visitShardCount    = 10
 )
 
-// TrackVisit records a unique visitor for the current day.
-func (s *Store) TrackVisit(ctx context.Context, visitorID string) error {
-	today := time.Now().UTC().Format("2006-01-02")
-	docRef := s.FirestoreClient.Collection(visitsCollection).Doc(today)
-
-	return s.FirestoreClient.RunTransaction(ctx, func(_ context.Context, tx Transaction) error {
-		doc, err := tx.Get(docRef)
-		if err != nil && status.Code(err) != codes.NotFound {
-			return err
-		}
-
-		if status.Code(err) == codes.NotFound || doc == nil || !doc.Exists() {
-			return tx.Set(docRef, map[string]interface{}{
-				"visitors":  []string{visitorID},
-				"timestamp": time.Now().UTC(),
-			})
-		}
-
-		return tx.Update(docRef, []firestore.Update{
-			{Path: "visitors", Value: firestore.ArrayUnion(visitorID)},
-		})
-	})
+func visitShardID(day, visitorID string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(visitorID))
+	shard := h.Sum32() % visitShardCount
+	return fmt.Sprintf("%s_shard_%d", day, shard)
 }
 
-// GetVisitCounts retrieves the unique visit counts for the last n days.
+// TrackVisit increments one of 10 sharded daily counters without transactions or UUID arrays,
+// avoiding Firestore's 1 write/sec single-document limit and 1 MiB document ceiling.
+func (s *Store) TrackVisit(ctx context.Context, visitorID string) error {
+	now := time.Now().UTC()
+	today := now.Format("2006-01-02")
+	docRef := s.FirestoreClient.Collection(visitsCollection).Doc(visitShardID(today, visitorID))
+
+	_, err := docRef.Set(ctx, map[string]interface{}{
+		"day":       today,
+		"count":     firestore.Increment(1),
+		"timestamp": now,
+	}, firestore.MergeAll)
+	return err
+}
+
+// GetVisitCounts retrieves visit totals for the last n days, summing sharded counter docs
+// while remaining backwards-compatible with legacy unsharded visitors-array documents.
 func (s *Store) GetVisitCounts(ctx context.Context, days int) (map[string]int, error) {
 	slog.Info("GetVisitCounts called", "days", days) // #nosec G706
 	visitCounts := make(map[string]int)
-	now := time.Now()
+	now := time.Now().UTC()
 	startDate := now.AddDate(0, 0, -days)
 	slog.Info("Querying visits", "startDate", startDate) // #nosec G706
 
@@ -124,17 +125,21 @@ func (s *Store) GetVisitCounts(ctx context.Context, days int) (map[string]int, e
 		}
 		docCount++
 		data := doc.Data()
-		timestamp, ok := data["timestamp"].(time.Time)
-		if !ok {
-			slog.Warn("Skipping visit document with invalid timestamp", "docID", strings.ReplaceAll(strings.ReplaceAll(doc.ID(), "\n", ""), "\r", "")) // #nosec G706
-			continue
+		dateStr, _ := data["day"].(string)
+		if dateStr == "" {
+			timestamp, ok := data["timestamp"].(time.Time)
+			if !ok {
+				slog.Warn("Skipping visit document with invalid timestamp", "docID", strings.ReplaceAll(strings.ReplaceAll(doc.ID(), "\n", ""), "\r", "")) // #nosec G706
+				continue
+			}
+			dateStr = timestamp.UTC().Format("2006-01-02")
 		}
-		dateStr := timestamp.Format("2006-01-02")
-		visitors, ok := data["visitors"].([]interface{})
-		if ok {
-			visitCounts[dateStr] = len(visitors)
-		} else {
-			visitCounts[dateStr] = 0
+		if count, ok := data["count"].(int64); ok {
+			visitCounts[dateStr] += int(count)
+		} else if countInt, ok := data["count"].(int); ok {
+			visitCounts[dateStr] += countInt
+		} else if visitors, ok := data["visitors"].([]interface{}); ok {
+			visitCounts[dateStr] += len(visitors)
 		}
 	}
 	slog.Info("Found visit documents", "count", docCount) // #nosec G706
@@ -446,8 +451,8 @@ func (s *Store) UploadToGCS(ctx context.Context, swarmID string, file io.Reader,
 	obj := s.StorageClient.Bucket(s.BucketName).Object(uniqueFilename)
 	writer := obj.NewWriter(ctx)
 	writer.SetContentType(contentType)
-	// Note: omit SetACL when migrating to Uniform Bucket-Level Access (UBLA) regional buckets in Phase 2.
-	writer.SetACL([]storage.ACLRule{{Entity: storage.AllUsers, Role: storage.RoleReader}})
+	// Do not call SetACL: regional buckets use Uniform Bucket-Level Access (UBLA)
+	// and serve private objects via short-lived V4 Signed GET URLs.
 
 	reader := io.MultiReader(bytes.NewReader(header[:n]), file)
 	if _, err := io.Copy(writer, reader); err != nil {
