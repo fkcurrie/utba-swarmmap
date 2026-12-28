@@ -166,14 +166,8 @@ test.describe('Deep emulator flows', () => {
     await context.setGeolocation({ latitude: 43.6532, longitude: -79.3832 });
 
     const dialogs = [];
-    let releaseDialog;
-    const dialogReady = new Promise((resolve) => {
-      releaseDialog = resolve;
-    });
     const dialogHandler = async (dialog) => {
       dialogs.push(dialog.message());
-      // Wait until response bodies have been read before accepting (which triggers reload).
-      await dialogReady;
       await dialog.accept().catch(() => {});
     };
     page.on('dialog', dialogHandler);
@@ -227,20 +221,20 @@ test.describe('Deep emulator flows', () => {
       if (lng && !lng.value) lng.value = '-79.3832';
     });
 
-    let prepareData;
-    try {
-      const [prepareResp, confirmResp] = await Promise.all([
-        page.waitForResponse((r) => r.url().includes('/prepare_swarm')),
-        page.waitForResponse((r) => r.url().includes('/confirm_swarm')),
-        modal.locator('button[type="submit"]').click(),
-      ]);
-
-      expect(prepareResp.status()).toBe(200);
-      prepareData = await prepareResp.json();
-      expect(confirmResp.status()).toBe(200);
-    } finally {
-      releaseDialog();
-    }
+    // Read prepareResp.json() before awaiting confirmResp so Chromium never blocks
+    // Network.getResponseBody behind the post-confirm alert() dialog.
+    const prepareRespPromise = page.waitForResponse((r) =>
+      r.url().includes('/prepare_swarm'),
+    );
+    const confirmRespPromise = page.waitForResponse((r) =>
+      r.url().includes('/confirm_swarm'),
+    );
+    await modal.locator('button[type="submit"]').click();
+    const prepareResp = await prepareRespPromise;
+    expect(prepareResp.status()).toBe(200);
+    const prepareData = await prepareResp.json();
+    const confirmResp = await confirmRespPromise;
+    expect(confirmResp.status()).toBe(200);
     expect(Array.isArray(prepareData.mediaURLs)).toBe(true);
     expect(prepareData.mediaURLs).toHaveLength(1);
     uploadedMediaURL = prepareData.mediaURLs[0];
@@ -473,7 +467,7 @@ test.describe('Deep emulator flows', () => {
     });
 
     await page.goto('/swarmlist', { waitUntil: 'domcontentloaded' });
-    const uploadedRow = page.locator('tr', { hasText: 'High Park & Bloor' });
+    const uploadedRow = page.locator('tr', { hasText: uploadedSwarmID });
     await expect(uploadedRow).toBeVisible();
     await uploadedRow.locator('.view-media-btn').click();
     const viewerModal = page.locator('#media-viewer-modal');
