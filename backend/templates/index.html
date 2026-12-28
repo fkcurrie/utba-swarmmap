@@ -60,6 +60,84 @@
     </div>
 </section>
 
+<section class="sf-band-light border-top py-5" aria-labelledby="self-hosting-heading">
+    <div class="container-xl py-md-4">
+        <div class="row align-items-end mb-4">
+            <div class="col-lg-8">
+                <h2 id="self-hosting-heading" class="sf-section-title mb-3">
+                    Hosted by us, or run it yourself
+                </h2>
+                <p class="text-muted mb-0">
+                    BeeSwarmMap is open source under the MIT licence. Beekeeping clubs and associations can use our free hosted service or deploy their own copy on their own infrastructure.
+                </p>
+            </div>
+            <div class="col-lg-4 text-lg-end mt-3 mt-lg-0">
+                <a href="https://github.com/fkcurrie/utba-swarmmap/blob/main/docs/self-hosting.md" target="_blank" rel="noopener noreferrer" class="fw-bold">
+                    Read the self-hosting guide &rarr;
+                </a>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <caption class="visually-hidden">Comparison of hosted beeswarmmap.org features versus self-hosted deployments</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" class="py-3">Capability</th>
+                        <th scope="col" class="py-3">Hosted (beeswarmmap.org)</th>
+                        <th scope="col" class="py-3">Self-hosted (your own setup)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Live map, swarm reporting and catcher dispatch</th>
+                        <td class="py-3">Included</td>
+                        <td class="py-3">Included</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Separate club data and anonymised global heatmap</th>
+                        <td class="py-3">Included</td>
+                        <td class="py-3">Included</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Free OpenFreeMap and Nominatim maps</th>
+                        <td class="py-3">Included</td>
+                        <td class="py-3">Included</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Gemini photo check for wasps and hornets</th>
+                        <td class="py-3">Included (opt-out per club)</td>
+                        <td class="py-3">Bring your own Google Cloud Vertex AI account</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Automatic updates, security scans and 6-hour monitoring</th>
+                        <td class="py-3">Managed for you</td>
+                        <td class="py-3">You run updates, backups and monitoring</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Google Sign-In, custom domain and HTTPS</th>
+                        <td class="py-3">Managed for you</td>
+                        <td class="py-3">Configure your own OAuth client and TLS proxy</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">In-app feedback sent to GitHub issues</th>
+                        <td class="py-3">Included</td>
+                        <td class="py-3">Bring your own GitHub token and repository</td>
+                    </tr>
+                    <tr>
+                        <th scope="row" class="fw-normal py-3">Hosting without Google Cloud (Postgres, S3 or MinIO)</th>
+                        <td class="py-3">Not applicable</td>
+                        <td class="py-3">Roadmap only (emulators are for local demos)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="text-muted small mt-3 mb-0">
+            Production self-hosting currently uses Google Cloud Firestore and Cloud Storage. Full details, Docker Compose examples and the zero-Google-Cloud roadmap are in the
+            <a href="https://github.com/fkcurrie/utba-swarmmap/blob/main/docs/self-hosting.md" target="_blank" rel="noopener noreferrer">self-hosting guide</a>.
+        </p>
+    </div>
+</section>
+
 <section class="sf-band-dark py-5">
     <div class="container-xl py-md-5 text-center">
         <h2 class="sf-display-sm mx-auto mb-3">
