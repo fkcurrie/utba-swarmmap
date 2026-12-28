@@ -43,12 +43,19 @@ type Organization struct {
 	Timezone      string          `firestore:"timezone" json:"timezone"`
 	Locale        string          `firestore:"locale" json:"locale"`
 	UnitSystem    string          `firestore:"unitSystem" json:"unitSystem"` // "metric" | "imperial"
-	RetentionDays int             `firestore:"retentionDays" json:"retentionDays"`
-	ServiceArea   ServiceArea     `firestore:"serviceArea" json:"serviceArea"`
-	ContactEmail  string          `firestore:"contactEmail" json:"contactEmail"`
-	FeatureFlags  map[string]bool `firestore:"featureFlags,omitempty" json:"featureFlags,omitempty"`
-	IntakeConfig  IntakeConfig    `firestore:"intakeConfig,omitempty" json:"intakeConfig,omitempty"`
-	SchemaVersion int             `firestore:"schemaVersion" json:"schemaVersion"`
+	RetentionDays        int             `firestore:"retentionDays" json:"retentionDays"`
+	ShareAnonymisedStats *bool           `firestore:"shareAnonymisedStats,omitempty" json:"shareAnonymisedStats,omitempty"`
+	ServiceArea          ServiceArea     `firestore:"serviceArea" json:"serviceArea"`
+	ContactEmail         string          `firestore:"contactEmail" json:"contactEmail"`
+	FeatureFlags         map[string]bool `firestore:"featureFlags,omitempty" json:"featureFlags,omitempty"`
+	IntakeConfig         IntakeConfig    `firestore:"intakeConfig,omitempty" json:"intakeConfig,omitempty"`
+	SchemaVersion        int             `firestore:"schemaVersion" json:"schemaVersion"`
+}
+
+// SharesAnonymisedStats reports whether the club contributes zero-PII integer counts
+// to coarse regional/world heatmap rollups (default true; explicit false opts out).
+func (o Organization) SharesAnonymisedStats() bool {
+	return o.ShareAnonymisedStats == nil || *o.ShareAnonymisedStats
 }
 
 // Membership links a user to an organisation in a regional database.

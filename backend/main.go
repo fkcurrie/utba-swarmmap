@@ -243,6 +243,7 @@ func main() {
 		Store:               dataStore,
 		PlatformStore:       dataStore,
 		OrgStore:            dataStore,
+		AggregateStore:      dataStore,
 		SwarmService:        swarmService,
 		LocationService:     locationService,
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
@@ -314,6 +315,7 @@ func main() {
 	mux.Handle("POST /api/organizations/apply", orgApplyLimiter(http.HandlerFunc(h.ApplyOrganizationHandler)))
 	mux.HandleFunc("GET /api/route_preview", h.RoutePreviewHandler)
 	mux.HandleFunc("GET /api/residency/countries", h.ListResidencyCountriesHandler)
+	mux.HandleFunc("GET /api/stats/heatmap", h.HeatmapStatsHandler)
 	mux.HandleFunc("GET /get_swarms", h.GetSwarmsHandler)
 	mux.HandleFunc("GET /login", h.LoginPageHandler)
 	mux.HandleFunc("GET /register", h.RegisterPageHandler)

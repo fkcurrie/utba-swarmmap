@@ -56,20 +56,30 @@ func (s *swarmService) GetSwarms(ctx context.Context, sessionID string, session 
 		return nil, err
 	}
 
-	for i := range currentReports {
-		currentReports[i].DisplayStatus = currentReports[i].Status
-		if currentReports[i].Status != "Captured" && time.Since(currentReports[i].ReportedTimestamp).Hours() > 24 {
-			currentReports[i].DisplayStatus = "Archived"
+	filtered := currentReports
+	if isCollector && sessionID == "" && session.Role != "site_admin" {
+		filtered = make([]models.SwarmReport, 0, len(currentReports))
+		for _, r := range currentReports {
+			if r.OrgID == session.OrgID {
+				filtered = append(filtered, r)
+			}
+		}
+	}
+
+	for i := range filtered {
+		filtered[i].DisplayStatus = filtered[i].Status
+		if filtered[i].Status != "Captured" && time.Since(filtered[i].ReportedTimestamp).Hours() > 24 {
+			filtered[i].DisplayStatus = "Archived"
 		}
 
 		// Privacy: Clear reporter details if not a collector/admin
 		if !isCollector {
-			currentReports[i].ReporterName = ""
-			currentReports[i].ReporterEmail = ""
-			currentReports[i].ReporterPhone = ""
-			currentReports[i].ReporterSessionID = ""
+			filtered[i].ReporterName = ""
+			filtered[i].ReporterEmail = ""
+			filtered[i].ReporterPhone = ""
+			filtered[i].ReporterSessionID = ""
 		}
 	}
 
-	return currentReports, nil
+	return filtered, nil
 }

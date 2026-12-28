@@ -28,6 +28,9 @@ func (h *Handlers) DashboardHandler(w http.ResponseWriter, r *http.Request) {
 	assignedSwarms := []models.SwarmReport{}
 
 	for _, swarm := range allSwarms {
+		if !sameOrgScope(session, swarm.OrgID) {
+			continue
+		}
 		if swarm.AssignedCollectorID == session.UserID {
 			assignedSwarms = append(assignedSwarms, swarm)
 		} else if swarm.AssignedCollectorID == "" && (swarm.Status == "Reported" || swarm.Status == "Verified") {
