@@ -5,7 +5,7 @@
 BeeSwarmMap is a multi-club web app for reporting and collecting bee swarms. Members of the public can report a swarm in seconds from a phone or desktop, with optional photos and video. Verified beekeeping clubs manage their own reports, assign catchers, and keep club data strictly separated.
 
 Live platform: [https://www.beeswarmmap.org](https://www.beeswarmmap.org)  
-Documentation: [docs/index.md](docs/index.md) ([Reporting](docs/reporting-a-swarm.md) · [Club onboarding](docs/onboarding-a-club.md) · [Collector & admin guide](docs/collector-and-admin-guide.md) · [Self-hosting](docs/self-hosting.md))
+Documentation: [docs.beeswarmmap.org](https://docs.beeswarmmap.org) ([Reporting](https://docs.beeswarmmap.org/reporting-a-swarm/) · [Club onboarding](https://docs.beeswarmmap.org/onboarding-a-club/) · [Collector & admin guide](https://docs.beeswarmmap.org/collector-and-admin-guide/) · [Self-hosting](https://docs.beeswarmmap.org/self-hosting/))
 
 ## Key features
 
