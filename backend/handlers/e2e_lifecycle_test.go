@@ -450,12 +450,12 @@ func TestE2EFullMultiRoleLifecycleAndSouthAfricaOnboarding(t *testing.T) {
 
 	// Confirm swarm with OPTIONAL email omitted.
 	confirmForm := url.Values{
-		"referenceID":  {refID},
-		"description":  {"Large honeybee swarm on oak branch"},
-		"latitude":     {"43.6532"},
-		"longitude":    {"-79.3832"},
-		"intersection": {"Queen St & Yonge St"},
-		"reporterName": {"Jane Public"},
+		"referenceID":   {refID},
+		"description":   {"Large honeybee swarm on oak branch"},
+		"latitude":      {"43.6532"},
+		"longitude":     {"-79.3832"},
+		"intersection":  {"Queen St & Yonge St"},
+		"reporterName":  {"Jane Public"},
 		"reporterPhone": {"4165550101"},
 	}
 	confReq := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(confirmForm.Encode()))
@@ -587,6 +587,36 @@ func TestE2EFullMultiRoleLifecycleAndSouthAfricaOnboarding(t *testing.T) {
 		if rr.Code != http.StatusForbidden && rr.Code != http.StatusSeeOther {
 			t.Errorf("collector GET %s: expected 403/303, got %d", route, rr.Code)
 		}
+	}
+
+	// Club admin dispatches the confirmed swarm to Sam Collector, then unassigns so self-claim is also verified.
+	dispatchReq := httptest.NewRequest(http.MethodPost, "/assign_swarm", strings.NewReader(url.Values{
+		"swarmID":     {refID},
+		"action":      {"assign"},
+		"collectorID": {pendingUser.ID},
+		"csrf_token":  {"csrf-club"},
+	}.Encode()))
+	dispatchReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	dispatchReq.AddCookie(clubCookie)
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, dispatchReq)
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("club admin dispatch failed: %d (%s)", rr.Code, rr.Body.String())
+	}
+	if dispatched, _ := mem.GetSwarmByID(ctx, refID); dispatched == nil || dispatched.AssignedCollectorID != pendingUser.ID || dispatched.Status != "Claimed" {
+		t.Fatalf("expected swarm dispatched to %s with status Claimed, got %+v", pendingUser.ID, dispatched)
+	}
+	unassignAdminReq := httptest.NewRequest(http.MethodPost, "/assign_swarm", strings.NewReader(url.Values{
+		"swarmID":    {refID},
+		"action":     {"unassign"},
+		"csrf_token": {"csrf-club"},
+	}.Encode()))
+	unassignAdminReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	unassignAdminReq.AddCookie(clubCookie)
+	rr = httptest.NewRecorder()
+	mux.ServeHTTP(rr, unassignAdminReq)
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("club admin unassign failed: %d (%s)", rr.Code, rr.Body.String())
 	}
 
 	// Claim confirmed swarm.

@@ -497,6 +497,7 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 
 	swarmID := r.FormValue("swarmID")
 	action := r.FormValue("action")
+	collectorID := strings.TrimSpace(r.FormValue("collectorID"))
 
 	if swarmID == "" {
 		http.Error(w, "Swarm ID required", http.StatusBadRequest)
@@ -507,12 +508,50 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	targetID := session.UserID
+	targetEmail := session.Username
+	var targetOrgID string
+	assigningOther := action == "assign" && collectorID != "" && collectorID != session.UserID
+	if assigningOther {
+		if !isSwarmAdmin(session) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		users, err := h.Store.GetAllUsers(r.Context())
+		if err != nil {
+			slog.Error("Failed to list users for dispatch", "error", err)
+			http.Error(w, "Failed to assign catcher", http.StatusInternalServerError)
+			return
+		}
+		var target *models.User
+		for i := range users {
+			if users[i].ID == collectorID {
+				target = &users[i]
+				break
+			}
+		}
+		if target == nil || !sameOrgScope(session, target.OrgID) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		if target.Status != "approved" || (target.Role != "collector" && target.Role != "collector_admin" && target.Role != "site_admin") {
+			http.Error(w, "Target user is not an approved catcher", http.StatusBadRequest)
+			return
+		}
+		targetID = target.ID
+		targetEmail = target.Email
+		targetOrgID = target.OrgID
+	}
+
 	err := h.Store.MutateSwarm(r.Context(), swarmID, func(current *models.SwarmReport) ([]firestore.Update, error) {
 		if !sameOrgScope(session, current.OrgID) {
 			return nil, errSwarmForbidden
 		}
 		switch action {
 		case "assign":
+			if assigningOther && current.OrgID != "" && targetOrgID != current.OrgID {
+				return nil, errSwarmForbidden
+			}
 			if !isSwarmAdmin(session) && current.AssignedCollectorID != "" && current.AssignedCollectorID != session.UserID {
 				return nil, errSwarmConflict
 			}
@@ -520,8 +559,8 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 				return nil, errSwarmConflict
 			}
 			return []firestore.Update{
-				{Path: "assignedCollectorID", Value: session.UserID},
-				{Path: "assignedCollectorEmail", Value: session.Username},
+				{Path: "assignedCollectorID", Value: targetID},
+				{Path: "assignedCollectorEmail", Value: targetEmail},
 				{Path: "status", Value: "Claimed"},
 				{Path: "lastUpdatedTimestamp", Value: time.Now()},
 			}, nil
