@@ -1,0 +1,27 @@
+/* Copyright (c) 2026 Frank Currie (frank@sfle.ca) */
+
+/* Bee Swarm Map palette: dark forest + honey gold */
+:root {
+  --sl-color-accent-low: #3a2d05;
+  --sl-color-accent: #c99700;
+  --sl-color-accent-high: #fde68a;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #fef3c7;
+  --sl-color-accent: #926800;
+  --sl-color-accent-high: #453100;
+  --sl-color-bg-nav: #ffffff;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-bg: #0b1f16;
+  --sl-color-bg-nav: #081710;
+  --sl-color-bg-sidebar: #0e261b;
+}
+
+.sl-markdown-content img {
+  border-radius: 10px;
+  border: 1px solid var(--sl-color-hairline);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+}
