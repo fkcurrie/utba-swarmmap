@@ -3,6 +3,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const fullMatrix = process.env.FULL_DEVICE_MATRIX === 'true';
+const includeEdge = process.env.INCLUDE_EDGE === 'true';
 
 const projects = [
   {
@@ -11,6 +12,22 @@ const projects = [
       ...devices['Desktop Chrome'],
       viewport: { width: 1280, height: 800 },
     },
+  },
+  {
+    name: 'desktop-firefox',
+    use: {
+      ...devices['Desktop Firefox'],
+      viewport: { width: 1280, height: 800 },
+    },
+    testMatch: /validate-deployment\.spec\.js|accessibility\.spec\.js/,
+  },
+  {
+    name: 'desktop-safari',
+    use: {
+      ...devices['Desktop Safari'],
+      viewport: { width: 1280, height: 800 },
+    },
+    testMatch: /validate-deployment\.spec\.js|accessibility\.spec\.js/,
   },
   {
     name: 'iphone-15',
@@ -23,6 +40,18 @@ const projects = [
     testMatch: /validate-deployment\.spec\.js|accessibility\.spec\.js/,
   },
 ];
+
+if (includeEdge) {
+  projects.push({
+    name: 'desktop-edge',
+    use: {
+      ...devices['Desktop Edge'],
+      channel: 'msedge',
+      viewport: { width: 1280, height: 800 },
+    },
+    testMatch: /validate-deployment\.spec\.js|accessibility\.spec\.js/,
+  });
+}
 
 if (fullMatrix) {
   projects.push(

@@ -286,7 +286,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -361,7 +361,7 @@ jobs:
         run: go run ./cmd/seed_e2e
 
       - name: Run Playwright tests
-        run: npx playwright test -c e2e/playwright.config.js --grep-invert "Deep emulator flows"
+        run: npx playwright test -c e2e/playwright.config.js --grep-invert "Deep emulator flows|Expanded end-to-end flows|Full navigation, guards, and multi-viewport checks"
         env:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'
@@ -385,6 +385,26 @@ jobs:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-deep
+
+      - name: Reset Backend Rate-Limit Windows Before Expanded & Guard Flows
+        run: |
+          docker compose restart backend
+          for i in {1..30}; do
+            if curl -sf http://localhost:8085/healthz > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Backend failed to restart cleanly"
+          docker compose logs backend
+          exit 1
+
+      - name: Run Expanded & Navigation Guard Playwright Tests
+        run: npx playwright test -c e2e/playwright.config.js e2e/expanded-flows.spec.js e2e/navigation-and-guards.spec.js --project=desktop-chrome
+        env:
+          DEPLOYED_URL: http://localhost:8085
+          E2E_EMULATOR_FULL: 'true'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-expanded
 
       - name: Upload Playwright Report
         if: always()
