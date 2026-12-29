@@ -18,8 +18,17 @@
         </button>
     </div>
 
+    <div class="d-flex d-md-none justify-content-end gap-2 mb-2">
+        <button type="button" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border" onclick="document.getElementById('btnRecentre')?.click()">
+            <i class="fa-solid fa-location-crosshairs me-1" aria-hidden="true"></i> Recentre
+        </button>
+        <button type="button" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border" onclick="document.getElementById('btnRefresh')?.click()">
+            <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i> Refresh
+        </button>
+    </div>
+
     <div class="sf-map-frame position-relative rounded-4 overflow-hidden">
-        <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="min-height: 500px; display: block;"></div>
+        <div id="map" class="h-100 w-100" aria-label="Interactive map showing bee swarm reports" role="application" style="display: block;"></div>
         <div class="position-absolute top-0 mt-2 d-none d-md-flex gap-2" style="z-index: 2; right: 52px;">
             <button id="btnRecentre" class="btn btn-light btn-sm rounded-pill px-3 shadow-sm fw-bold border">
                 <i class="fa-solid fa-location-crosshairs me-1"></i> Recentre
@@ -55,7 +64,7 @@
                 <span class="legend-color" style="background-color: rgb(72, 126, 176);" aria-hidden="true"></span>
                 <span class="small fw-bold text-uppercase tracking-wider">Archived</span>
             </div>
-            <div class="d-flex align-items-center ms-md-2" role="listitem">
+            <div class="legend-item d-flex align-items-center" role="listitem">
                 <span class="d-inline-block rounded-circle me-2" style="width: 14px; height: 14px; background-color: #0f5132; border: 2.5px solid #fbc531;" aria-hidden="true"></span>
                 <span class="small fw-bold text-uppercase tracking-wider">Club</span>
             </div>

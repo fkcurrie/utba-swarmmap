@@ -2,22 +2,30 @@
 {{template "header.html" .}}
 
     <div class="container-xl">
-        <header class="row mb-5">
-            <div class="col-md-12">
-                <h1 class="display-6 fw-bold">Registered Swarms</h1>
-                <p class="text-muted">A complete list of all reported bee swarms.</p>
+        <header class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+            <div>
+                <h1 class="display-6 fw-bold mb-1">Registered Swarms</h1>
+                <p class="text-muted mb-0">All reported bee swarms for your club.</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="/dashboard" class="btn btn-outline-secondary btn-sm">
+                    <i class="fa-solid fa-table-columns me-1" aria-hidden="true"></i> Dashboard
+                </a>
+                <a href="/collectorsmap" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-map-location-dot me-1" aria-hidden="true"></i> Collectors map
+                </a>
             </div>
         </header>
 
         <div class="card border-0 shadow-sm overflow-hidden">
             <div class="card-body p-0">
+                {{if .Swarms}}
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 responsive-card-table">
                         <thead>
                             <tr>
-                                <th class="ps-4">ID</th>
-                                <th>Status</th>
-                                <th>Intersection</th>
+                                <th class="ps-4">Status</th>
+                                <th>Location</th>
                                 <th>Reported</th>
                                 <th>Media</th>
                                 <th class="text-end pe-4">Action</th>
@@ -26,24 +34,28 @@
                         <tbody>
                             {{range .Swarms}}
                             <tr>
-                                <td class="ps-4 text-muted small" data-label="ID">{{.ID}}</td>
-                                <td data-label="Status">
+                                <td class="ps-4" data-label="Status">
                                     <span class="badge {{if eq .DisplayStatus "Reported"}}bg-danger-subtle text-danger{{else if eq .DisplayStatus "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .DisplayStatus "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .DisplayStatus "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1">
                                         {{.DisplayStatus}}
                                     </span>
+                                    {{if .PossibleDuplicate}}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis d-block mt-1">Possible duplicate</span>
+                                    {{end}}
                                 </td>
-                                <td data-label="Intersection">
+                                <td data-label="Location">
                                     <span class="fw-bold d-block">{{.NearestIntersection}}</span>
-                                    <small class="text-muted d-block">Lat: {{printf "%.4f" .Latitude}}, Long: {{printf "%.4f" .Longitude}}</small>
+                                    <a href="https://www.google.com/maps/search/?api=1&amp;query={{printf "%.6f" .Latitude}},{{printf "%.6f" .Longitude}}" target="_blank" rel="noopener noreferrer" class="small text-decoration-none">
+                                        <i class="fa-solid fa-diamond-turn-right me-1" aria-hidden="true"></i>Directions
+                                    </a>
+                                    <span class="text-muted small ms-2 d-none d-lg-inline">Ref: {{.ID}}</span>
                                 </td>
                                 <td class="small text-nowrap" data-label="Reported">
                                     {{.ReportedTimestamp.Format "Jan 02, 15:04"}}
                                 </td>
                                 <td data-label="Media">
                                     {{if .ReportedMediaURLs}}
-                                        <button class="btn btn-sm btn-light border view-media-btn"
-                                                data-media-urls='[{{range $i, $url := .ReportedMediaURLs}}{{if $i}},{{end}}"{{$url}}"{{end}}]'>
-                                            <i class="fa-solid fa-image me-1 text-primary"></i> {{len .ReportedMediaURLs}}
+                                        <button type="button" class="btn btn-sm btn-light border view-media-btn" data-media-urls="{{.MediaURLsJSON}}">
+                                            <i class="fa-solid fa-image me-1 text-primary" aria-hidden="true"></i> {{len .ReportedMediaURLs}}
                                         </button>
                                     {{else}}
                                         <span class="text-muted small">None</span>
@@ -76,6 +88,13 @@
                         </tbody>
                     </table>
                 </div>
+                {{else}}
+                <div class="text-center py-5 px-3">
+                    <i class="fa-solid fa-clipboard-check fa-2x text-success opacity-50 mb-3" aria-hidden="true"></i>
+                    <p class="fw-bold mb-1">No swarms reported yet</p>
+                    <p class="text-muted small mb-0">New reports matching your club will appear here automatically.</p>
+                </div>
+                {{end}}
             </div>
         </div>
     </div>

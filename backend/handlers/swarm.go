@@ -607,7 +607,11 @@ func (h *Handlers) AssignSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, errSwarmForbidden):
 			http.Error(w, "Forbidden", http.StatusForbidden)
 		case errors.Is(err, errSwarmConflict):
-			http.Error(w, "Swarm is already assigned or cannot be claimed", http.StatusConflict)
+			if strings.Contains(r.Header.Get("Accept"), "text/html") {
+				h.renderMessagePageWithStatus(w, http.StatusConflict, "Swarm Already Claimed", "Another collector has already claimed or updated this swarm. Return to your dashboard to see the latest list.", "/dashboard", "Return to Dashboard")
+			} else {
+				http.Error(w, "Swarm is already assigned or cannot be claimed", http.StatusConflict)
+			}
 		default:
 			slog.Error("Failed to update swarm", "error", err, "id", h.sanitize(swarmID)) // #nosec G706
 			http.Error(w, "Failed to update swarm", http.StatusInternalServerError)

@@ -92,11 +92,26 @@ func (h *Handlers) PlatformConsoleHandler(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	var pendingOrgs, verifiedOrgs, suspendedOrgs int
+	for _, o := range orgsList {
+		switch o.Status {
+		case "pending":
+			pendingOrgs++
+		case "verified":
+			verifiedOrgs++
+		case "suspended":
+			suspendedOrgs++
+		}
+	}
+
 	data := h.baseTemplateData("Platform Console", session)
 	data["Config"] = cfg
 	data["AuditLogs"] = logs
 	data["Organizations"] = orgsList
 	data["ResidencyByCode"] = residencyByCode
+	data["PendingOrgs"] = pendingOrgs
+	data["VerifiedOrgs"] = verifiedOrgs
+	data["SuspendedOrgs"] = suspendedOrgs
 	if err := h.Templates.ExecuteTemplate(w, "platform.html", data); err != nil {
 		slog.Error("Error executing platform template", "error", err)
 		http.Error(w, "Failed to render page", http.StatusInternalServerError)
