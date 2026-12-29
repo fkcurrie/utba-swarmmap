@@ -419,6 +419,7 @@ test.describe('Deep emulator flows', () => {
         has: page.locator('input[name="userID"][value="qa-pending-reject"]'),
       });
     await expect(rejectForm).toBeVisible();
+    page.once('dialog', async (d) => d.accept());
     await Promise.all([
       page.waitForURL(/\/collector_admin/),
       rejectForm.locator('button[type="submit"]').click(),
