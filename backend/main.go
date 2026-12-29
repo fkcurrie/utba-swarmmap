@@ -14,6 +14,7 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"cloud.google.com/go/storage"
+	"github.com/fkcurrie/utba-swarmmap/analytics"
 	"github.com/fkcurrie/utba-swarmmap/handlers"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
@@ -250,12 +251,25 @@ func main() {
 		slog.Info("Cloudflare Turnstile verification enabled")
 	}
 
+	var geoIPResolver *analytics.MaxMindResolver
+	if cityDB, asnDB := strings.TrimSpace(os.Getenv("GEOIP_CITY_DB_PATH")), strings.TrimSpace(os.Getenv("GEOIP_ASN_DB_PATH")); cityDB != "" || asnDB != "" {
+		res, gErr := analytics.NewMaxMindResolver(cityDB, asnDB)
+		if gErr != nil {
+			slog.Warn("Offline GeoIP DB unavailable; falling back to proxy geo headers only", "error", gErr)
+		} else {
+			geoIPResolver = res
+			defer func() { _ = geoIPResolver.Close() }()
+		}
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:               dataStore,
 		PlatformStore:       dataStore,
 		OrgStore:            dataStore,
 		AggregateStore:      dataStore,
+		AnalyticsStore:      dataStore,
+		GeoIPResolver:       geoIPResolver,
 		SwarmService:        swarmService,
 		LocationService:     locationService,
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
@@ -359,9 +373,12 @@ func main() {
 	mux.Handle("POST /api/media/classify", mediaClassifyLimiter(http.HandlerFunc(h.ClassifyMediaHandler)))
 	mux.HandleFunc("POST /demo/generate_sample_data", h.RequireAuth(h.VerifyTokenVersion(h.RequireRole("site_admin", h.VerifyCSRF(http.HandlerFunc(h.GenerateSampleDataHandler))))).ServeHTTP)
 	mux.HandleFunc("POST /api/track_visit", h.TrackVisitHandler)
+	trackEventLimiter := handlers.NewRateLimitMiddleware(60, time.Minute)
+	mux.Handle("POST /api/track_event", trackEventLimiter(http.HandlerFunc(h.TrackEventHandler)))
 	feedbackLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)
 	mux.Handle("POST /api/feedback", feedbackLimiter(h.WithSession(h.VerifyCSRF(http.HandlerFunc(h.FeedbackHandler)))))
 	mux.Handle("GET /api/visits", h.RequireAuth(h.RequireRole("site_admin", http.HandlerFunc(h.VisitsAPIHandler))))
+	mux.Handle("GET /api/analytics", h.RequireAuth(h.RequireAnalyticsAdmin(http.HandlerFunc(h.AnalyticsAPIHandler))))
 
 	// Platform owner console (Google OAuth only, PLATFORM_ADMIN_EMAILS allowlist)
 	mux.Handle("GET /platform", h.RequirePlatformAdmin(http.HandlerFunc(h.PlatformConsoleHandler)))

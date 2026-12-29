@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fkcurrie/utba-swarmmap/analytics"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
@@ -28,6 +29,8 @@ type Handlers struct {
 	PlatformStore       store.PlatformStorer
 	OrgStore            store.OrgStorer
 	AggregateStore      store.AggregateStorer
+	AnalyticsStore      AnalyticsStorer
+	GeoIPResolver       analytics.GeoIPResolver
 	SwarmService        service.SwarmService
 	LocationService     LocationService
 	GitHubService       GitHubService

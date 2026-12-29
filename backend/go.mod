@@ -7,6 +7,7 @@ require (
 	cloud.google.com/go/firestore v1.30.0
 	cloud.google.com/go/storage v1.72.0
 	github.com/google/uuid v1.6.0
+	github.com/oschwald/maxminddb-golang v1.13.1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0

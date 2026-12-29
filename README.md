@@ -197,6 +197,8 @@ Every `os.Getenv` / `getEnv` variable read by `backend/main.go` and `backend/han
 | --- | --- | --- |
 | `MAPBOX_ACCESS_TOKEN` | `""` | Optional Mapbox token for tiles and geocoding (falls back to free OpenFreeMap / Nominatim). |
 | `GEOAPIFY_API_KEY` | `""` | Optional Geoapify API key for geocoding fallback. |
+| `GEOIP_CITY_DB_PATH` | `""` | Optional path to an offline MaxMind GeoLite2 City `.mmdb` file for anonymous Country/Region/City counters (no raw IPs stored). |
+| `GEOIP_ASN_DB_PATH` | `""` | Optional path to an offline MaxMind GeoLite2 ASN `.mmdb` file for anonymous ISP counters (no raw IPs stored). |
 | `GITHUB_TOKEN` | `""` | Optional GitHub token used to file structured issues from in-app feedback. |
 | `GITHUB_REPO` | `fkcurrie/utba-swarmmap` | Repository where feedback issues are created. |
 | `GEMINI_PROJECT_ID` | `gca-gke-2025` | GCP project used for Vertex AI Gemini calls (via ADC / workload IAM). |
