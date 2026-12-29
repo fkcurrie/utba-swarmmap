@@ -65,19 +65,6 @@ func (o Organization) SharesAnonymisedStats() bool {
 	return o.ShareAnonymisedStats == nil || *o.ShareAnonymisedStats
 }
 
-// Membership links a user to an organisation in a regional database.
-type Membership struct {
-	UserID        string    `firestore:"userID" json:"userID"`
-	OrgID         string    `firestore:"orgID" json:"orgID"`
-	Role          string    `firestore:"role" json:"role"`     // "collector" | "org_admin"
-	Status        string    `firestore:"status" json:"status"` // "pending" | "approved"
-	AlertRadiusKm float64   `firestore:"alertRadiusKm" json:"alertRadiusKm"`
-	NotifyEmail   bool      `firestore:"notifyEmail" json:"notifyEmail"`
-	NotifyPush    bool      `firestore:"notifyPush" json:"notifyPush"`
-	CreatedAt     time.Time `firestore:"createdAt" json:"createdAt"`
-	SchemaVersion int       `firestore:"schemaVersion" json:"schemaVersion"`
-}
-
 // TestOrganizations returns one verified validation test club for each region (nam, eur, apj).
 func TestOrganizations() []Organization {
 	return []Organization{
