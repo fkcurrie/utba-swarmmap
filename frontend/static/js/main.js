@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', function () {
         filter: ['has', 'point_count'],
         layout: {
           'text-field': '{point_count_abbreviated}',
-          'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Bold'],
+          'text-font': ['Noto Sans Bold'],
           'text-size': 12,
         },
       });
@@ -907,13 +907,35 @@ document.addEventListener('DOMContentLoaded', function () {
           formData.append('media', file);
         });
 
+        const extractErrorMessage = async (response, fallback) => {
+          const text = (await response.text()).trim();
+          if (!text) return fallback;
+          try {
+            const parsed = JSON.parse(text);
+            if (
+              parsed &&
+              typeof parsed.error === 'string' &&
+              parsed.error.trim()
+            ) {
+              return parsed.error.trim();
+            }
+          } catch {
+            // Plain-text error response; return as-is.
+          }
+          return text;
+        };
+
         const prepareResponse = await fetch('/prepare_swarm', {
           method: 'POST',
           body: formData,
         });
         if (!prepareResponse.ok) {
-          const errorText = await prepareResponse.text();
-          throw new Error(errorText || 'Failed to prepare report');
+          throw new Error(
+            await extractErrorMessage(
+              prepareResponse,
+              'Failed to prepare report',
+            ),
+          );
         }
         const prepareData = await prepareResponse.json();
 
@@ -956,8 +978,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         if (!confirmResponse.ok) {
-          const errorText = await confirmResponse.text();
-          throw new Error(errorText || 'Failed to confirm report');
+          throw new Error(
+            await extractErrorMessage(
+              confirmResponse,
+              'Failed to confirm report',
+            ),
+          );
         }
 
         sessionStorage.removeItem(CACHE_KEY_BASE);

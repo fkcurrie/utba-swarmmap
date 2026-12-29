@@ -200,7 +200,7 @@ func (h *Handlers) sendAdminNotification(user models.User) {
 func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	if token == "" {
-		http.Error(w, "Missing token", http.StatusBadRequest)
+		h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Verification Link Incomplete", "This email verification link is missing its token. Please open the full link from your email or sign in again.", "/login", "Return to Login")
 		return
 	}
 
@@ -213,7 +213,7 @@ func (h *Handlers) VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if user == nil {
-		http.Error(w, "Invalid or expired token", http.StatusBadRequest)
+		h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Verification Link Expired", "This email verification link is invalid or has already been used. Please sign in or request a new link.", "/login", "Return to Login")
 		return
 	}
 
@@ -290,12 +290,25 @@ func (h *Handlers) renderRegisterPageWithError(w http.ResponseWriter, errorMsg s
 }
 
 func (h *Handlers) renderMessagePage(w http.ResponseWriter, title, message string) {
+	h.renderMessagePageWithStatus(w, http.StatusOK, title, message, "", "")
+}
+
+func (h *Handlers) renderMessagePageWithStatus(w http.ResponseWriter, status int, title, message, returnURL, returnText string) {
+	if status != http.StatusOK {
+		w.WriteHeader(status)
+	}
 	data := h.baseTemplateData(title, nil)
 	data["Message"] = message
+	if returnURL != "" {
+		data["ReturnURL"] = returnURL
+		data["ReturnText"] = returnText
+	}
 	err := h.Templates.ExecuteTemplate(w, "message.html", data)
 	if err != nil {
 		slog.Error("Error rendering message page", "error", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		if status == http.StatusOK {
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		}
 		return
 	}
 }
@@ -313,6 +326,10 @@ func (h *Handlers) showPendingApprovalPage(w http.ResponseWriter, name string) {
 
 func (h *Handlers) GoogleLoginHandler(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("GoogleLoginHandler called", "path", h.sanitize(r.URL.Path)) // #nosec G706
+	if h.GoogleOAuthConfig == nil || strings.TrimSpace(h.GoogleOAuthConfig.ClientID) == "" {
+		h.renderMessagePageWithStatus(w, http.StatusServiceUnavailable, "Google Sign-In Unavailable", "Google sign-in is not configured on this server. Please sign in with your email address and password.", "/login", "Return to Login")
+		return
+	}
 	state := uuid.New().String()
 
 	// Store state in a cookie to verify it in the callback
@@ -384,7 +401,7 @@ func (h *Handlers) ForgotPasswordHandler(w http.ResponseWriter, r *http.Request)
 func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	if token == "" {
-		http.Error(w, "Missing token", http.StatusBadRequest)
+		h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Reset Link Incomplete", "This password reset link is missing its token. Please request a new reset email.", "/auth/forgot-password", "Request New Reset Link")
 		return
 	}
 
@@ -413,7 +430,7 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if user == nil || user.ResetTokenExpiresAt.Before(time.Now()) {
-		http.Error(w, "Invalid or expired token", http.StatusBadRequest)
+		h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Reset Link Expired", "This password reset link is invalid or has expired. Please request a new reset email.", "/auth/forgot-password", "Request New Reset Link")
 		return
 	}
 
