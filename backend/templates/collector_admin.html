@@ -5,9 +5,16 @@
         <header class="row mb-5">
             <div class="col-md-12">
                 <h1 class="display-6 fw-bold">Collector Administration</h1>
-                <p class="text-muted">Manage swarm collector registrations and community accounts.</p>
+                <p class="text-muted">Manage swarm collector registrations, club settings, and community accounts.</p>
             </div>
         </header>
+
+        {{if .SettingsSaved}}
+        <div class="alert alert-success border-0 shadow-sm d-flex align-items-center mb-4" role="status">
+            <i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>
+            <span>Club settings saved.</span>
+        </div>
+        {{end}}
         
         <div class="row g-4 mb-5">
             <!-- Pending Collector Approvals -->
@@ -166,6 +173,104 @@
                 </div>
             </div>
         </section>
+
+        {{if .Org}}
+        <!-- Club Settings & Local Terms -->
+        <section class="row mb-5" aria-labelledby="club-settings-heading">
+            <div class="col-md-12">
+                <div class="card border-0 shadow-sm overflow-hidden">
+                    <div class="card-header bg-white border-bottom-0 pt-4 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h2 id="club-settings-heading" class="h5 mb-1 fw-bold text-secondary">
+                                <i class="fa-solid fa-sliders me-2 text-primary" aria-hidden="true"></i> Club Settings &amp; Local Terms
+                            </h2>
+                            <p class="small text-muted mb-0">Manage details for <strong>{{.Org.Name}}</strong> (<code>/c/{{.Org.Slug}}</code>).</p>
+                        </div>
+                        {{if .OrgHasLocalTerms}}
+                        <a href="/c/{{.Org.Slug}}/terms" target="_blank" rel="noopener noreferrer" class="btn btn-light border text-dark btn-sm">
+                            <i class="fa-solid fa-arrow-up-right-from-square me-1" aria-hidden="true"></i> View published club terms
+                        </a>
+                        {{end}}
+                    </div>
+                    <div class="card-body p-4">
+                        <form id="clubSettingsForm" method="POST" action="/collector_admin/settings" enctype="multipart/form-data">
+                            <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+                            <input type="hidden" name="orgID" value="{{.Org.ID}}">
+                            <input type="hidden" name="disableGlobalAI_present" value="1">
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label for="clubContactEmail" class="form-label small fw-bold text-uppercase">Coordinator email</label>
+                                    <input type="email" class="form-control" id="clubContactEmail" name="contactEmail" value="{{.Org.ContactEmail}}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="clubWebsite" class="form-label small fw-bold text-uppercase">Club website</label>
+                                    <input type="url" class="form-control" id="clubWebsite" name="website" maxlength="200" value="{{.Org.Website}}" placeholder="https://yourclub.org">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="clubRadiusKm" class="form-label small fw-bold text-uppercase">Coverage radius (km)</label>
+                                    <input type="number" class="form-control" id="clubRadiusKm" name="radiusKm" min="1" max="1000" step="any" value="{{.Org.ServiceArea.RadiusKm}}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label for="clubRetentionDays" class="form-label small fw-bold text-uppercase">Retention (days)</label>
+                                    <input type="number" class="form-control" id="clubRetentionDays" name="retentionDays" min="7" max="365" value="{{.Org.RetentionDays}}">
+                                </div>
+                                <div class="col-md-4 d-flex align-items-end">
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" id="clubDisableGlobalAI" name="disableGlobalAI" data-initial="{{.Org.DisableGlobalAI}}">
+                                        <label class="form-check-label small fw-bold" for="clubDisableGlobalAI">Turn off automatic photo checks</label>
+                                    </div>
+                                </div>
+
+                                <div class="col-12 pt-2 border-top">
+                                    <h3 class="h6 fw-bold mb-1">Local club terms or waiver <span class="text-muted fw-normal">(optional)</span></h3>
+                                    <p class="small text-muted mb-3">
+                                        {{if .OrgHasLocalTerms}}
+                                            {{if .Org.TermsURL}}Currently linked to <a href="{{.Org.TermsURL}}" target="_blank" rel="noopener noreferrer">{{.Org.TermsURL}}</a>.
+                                            {{else if .Org.TermsFileName}}Currently serving uploaded file <strong>{{.Org.TermsFileName}}</strong>.
+                                            {{else}}Local club terms are currently published.{{end}}
+                                        {{else}}
+                                            No separate club terms uploaded yet. Your club currently uses the standard <a href="/terms">Terms of Use</a>.
+                                        {{end}}
+                                    </p>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="clubTermsURL" class="form-label small fw-bold text-uppercase">Terms or waiver link (https://)</label>
+                                    <input type="url" class="form-control" id="clubTermsURL" name="termsURL" maxlength="300" value="{{.Org.TermsURL}}" placeholder="https://yourclub.org/swarm-terms">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="clubTermsFile" class="form-label small fw-bold text-uppercase">Or upload a document</label>
+                                    <input type="file" class="form-control" id="clubTermsFile" name="termsFile" accept=".pdf,.txt,.md">
+                                    <div class="form-text small">PDF, .txt, or .md (max 2 MB). Never processed by automated photo checks.</div>
+                                </div>
+                                {{if .OrgHasLocalTerms}}
+                                <div class="col-12">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="clubClearTerms" name="clearTerms">
+                                        <label class="form-check-label small" for="clubClearTerms">Remove local club terms and revert to the standard Terms of Use</label>
+                                    </div>
+                                </div>
+                                {{end}}
+                            </div>
+
+                            <div class="mt-4 d-flex justify-content-end">
+                                <button type="submit" class="btn btn-primary px-4 fw-bold">Save club settings</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+        {{end}}
     </div>
+
+<script>
+    (function () {
+        var el = document.getElementById('clubDisableGlobalAI');
+        if (el && el.dataset.initial === 'true') {
+            el.checked = true;
+        }
+    })();
+</script>
 
 {{template "footer.html" .}} 

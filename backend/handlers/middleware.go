@@ -126,8 +126,13 @@ func (h *Handlers) VerifyCSRF(next http.Handler) http.Handler {
 			return
 		}
 
-		// Limit request body size to 1MB to prevent memory exhaustion (G120)
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		// Limit request body size to prevent memory exhaustion (G120).
+		// Allow up to ~2.5MB on the club settings multipart form (2MB terms PDF + fields).
+		maxBody := int64(1 << 20)
+		if r.URL.Path == "/collector_admin/settings" {
+			maxBody = maxClubTermsUploadBytes + 512<<10
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 
 		session, ok := r.Context().Value(SessionContextKey).(*models.Session)
 		if !ok || session == nil {
@@ -139,8 +144,12 @@ func (h *Handlers) VerifyCSRF(next http.Handler) http.Handler {
 
 		token := r.Header.Get("X-CSRF-Token")
 		if token == "" {
-			// Explicitly parse form to satisfy G120
-			if err := r.ParseForm(); err != nil {
+			if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+				if err := r.ParseMultipartForm(maxBody); err != nil { // #nosec G120 -- bounded by http.MaxBytesReader above
+					slog.Debug("Error parsing multipart form in VerifyCSRF", "error", err)
+				}
+			} else if err := r.ParseForm(); err != nil {
+				// Explicitly parse form to satisfy G120
 				slog.Debug("Error parsing form in VerifyCSRF", "error", err)
 			}
 			token = r.FormValue("csrf_token")

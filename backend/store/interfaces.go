@@ -253,6 +253,10 @@ func (w *ObjectHandleWrapper) NewWriter(ctx context.Context) ObjectWriter {
 	return &ObjectWriterWrapper{Writer: w.Obj.NewWriter(ctx)}
 }
 
+func (w *ObjectHandleWrapper) Delete(ctx context.Context) error {
+	return w.Obj.Delete(ctx)
+}
+
 type ObjectWriterWrapper struct {
 	Writer *storage.Writer
 }

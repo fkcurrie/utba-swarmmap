@@ -10,6 +10,7 @@ import (
 	"hash/fnv"
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"time"
 
@@ -315,6 +316,73 @@ func (s *Store) DeleteSwarm(ctx context.Context, swarmID string) error {
 		return fmt.Errorf("failed to delete swarm: %w", err)
 	}
 	return nil
+}
+
+// DeleteMedia removes a media object belonging to this store's bucket (best-effort).
+func (s *Store) DeleteMedia(ctx context.Context, rawURL string) error {
+	if s.StorageClient == nil || s.BucketName == "" {
+		return nil
+	}
+	objectKey := extractBucketObjectKey(rawURL, s.BucketName)
+	if objectKey == "" {
+		return nil
+	}
+	obj := s.StorageClient.Bucket(s.BucketName).Object(objectKey)
+	deleter, ok := obj.(interface{ Delete(context.Context) error })
+	if !ok {
+		return nil
+	}
+	err := deleter.Delete(ctx)
+	if err != nil && !errors.Is(err, storage.ErrObjectNotExist) {
+		return fmt.Errorf("failed to delete media object %s: %w", objectKey, err)
+	}
+	return nil
+}
+
+func extractBucketObjectKey(rawURL, bucketName string) string {
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" || bucketName == "" {
+		return ""
+	}
+	if strings.HasPrefix(trimmed, "gs://"+bucketName+"/") {
+		return strings.TrimPrefix(trimmed, "gs://"+bucketName+"/")
+	}
+	if u, err := url.Parse(trimmed); err == nil && u.Path != "" {
+		host := strings.ToLower(u.Host)
+		if host == "storage.googleapis.com" || host == "storage.cloud.google.com" || strings.HasPrefix(host, "localhost:") || strings.HasPrefix(host, "127.0.0.1:") {
+			prefix := "/" + bucketName + "/"
+			if idx := strings.Index(u.Path, prefix); idx >= 0 {
+				return strings.TrimPrefix(u.Path[idx:], prefix)
+			}
+		}
+	}
+	return ""
+}
+
+// UploadClubTermsPDF validates a PDF header and uploads a club's optional local terms/waiver document.
+func (s *Store) UploadClubTermsPDF(ctx context.Context, slug string, file io.Reader) (string, error) {
+	if s.StorageClient == nil || s.BucketName == "" {
+		return "", fmt.Errorf("object storage is not configured")
+	}
+	header := make([]byte, 5)
+	n, err := io.ReadFull(file, header)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return "", fmt.Errorf("failed to inspect PDF header: %w", err)
+	}
+	if n < 4 || string(header[:4]) != "%PDF" {
+		return "", fmt.Errorf("uploaded file is not a valid PDF document")
+	}
+	uniqueKey := fmt.Sprintf("club-terms/%s/%s.pdf", slug, uuid.New().String())
+	obj := s.StorageClient.Bucket(s.BucketName).Object(uniqueKey)
+	writer := obj.NewWriter(ctx)
+	writer.SetContentType("application/pdf")
+	if _, err := io.Copy(writer, io.MultiReader(bytes.NewReader(header[:n]), file)); err != nil {
+		return "", fmt.Errorf("failed to copy PDF data: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return "", fmt.Errorf("failed to close PDF writer: %w", err)
+	}
+	return fmt.Sprintf("https://storage.googleapis.com/%s/%s", s.BucketName, uniqueKey), nil
 }
 
 // ErrNotFound is returned when a requested Firestore document does not exist.

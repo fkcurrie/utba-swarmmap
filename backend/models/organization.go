@@ -49,6 +49,11 @@ type Organization struct {
 	ShareAnonymisedStats *bool           `firestore:"shareAnonymisedStats,omitempty" json:"shareAnonymisedStats,omitempty"`
 	ServiceArea          ServiceArea     `firestore:"serviceArea" json:"serviceArea"`
 	ContactEmail         string          `firestore:"contactEmail" json:"contactEmail"`
+	TermsURL             string          `firestore:"termsURL,omitempty" json:"termsURL,omitempty"`
+	TermsText            string          `firestore:"termsText,omitempty" json:"termsText,omitempty"`
+	TermsFileName        string          `firestore:"termsFileName,omitempty" json:"termsFileName,omitempty"`
+	TermsDocURL          string          `firestore:"termsDocURL,omitempty" json:"termsDocURL,omitempty"`
+	TermsUpdatedAt       time.Time       `firestore:"termsUpdatedAt,omitempty" json:"termsUpdatedAt,omitempty"`
 	FeatureFlags         map[string]bool `firestore:"featureFlags,omitempty" json:"featureFlags,omitempty"`
 	IntakeConfig         IntakeConfig    `firestore:"intakeConfig,omitempty" json:"intakeConfig,omitempty"`
 	SchemaVersion        int             `firestore:"schemaVersion" json:"schemaVersion"`

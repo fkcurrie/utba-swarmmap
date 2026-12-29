@@ -5,7 +5,12 @@
     {{if .ActiveClubName}}
     <div class="alert alert-success border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 small" role="status">
         <span><i class="fa-solid fa-location-dot me-1"></i> Showing local reports for <strong>{{.ActiveClubName}}</strong></span>
-        <a href="/map" class="fw-bold text-success-emphasis">View global map &rarr;</a>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            {{if .ActiveClubHasTerms}}
+            <a href="/c/{{.ActiveClubSlug}}/terms" class="fw-bold text-success-emphasis">Club terms &amp; waiver &rarr;</a>
+            {{end}}
+            <a href="/map" class="fw-bold text-success-emphasis">View global map &rarr;</a>
+        </div>
     </div>
     {{end}}
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
