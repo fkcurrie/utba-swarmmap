@@ -32,8 +32,14 @@ func (h *Handlers) LoginPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// dummyBcryptHash is used to equalise login response timing when an account does not exist.
-var dummyBcryptHash = []byte("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy")
+// dummyBcryptHash is generated at startup to equalise login response timing when an account does not exist.
+var dummyBcryptHash []byte
+
+func init() {
+	if h, err := bcrypt.GenerateFromPassword([]byte(uuid.NewString()), bcrypt.DefaultCost); err == nil {
+		dummyBcryptHash = h
+	}
+}
 
 // RegisterPageHandler renders the registration page with verified clubs for routing.
 func (h *Handlers) RegisterPageHandler(w http.ResponseWriter, r *http.Request) {
