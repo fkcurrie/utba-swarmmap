@@ -598,6 +598,14 @@ test.describe('Deep emulator flows', () => {
     await assertNoSevereAxe(pageReset, '/auth/reset-password');
     await pageReset.fill('#password', 'short');
     await pageReset.fill('#confirm_password', 'short');
+    const isClientValid = await pageReset
+      .locator('#password')
+      .evaluate((el) => el.checkValidity());
+    expect(isClientValid).toBe(false);
+    // Bypass HTML5 minlength to also verify server-side enforcement.
+    await pageReset
+      .locator('main form')
+      .evaluate((f) => f.setAttribute('novalidate', 'novalidate'));
     await pageReset.click('button[type="submit"]');
     await expect(pageReset.locator('.alert-danger')).toContainText(
       /at least 8 characters/i,
