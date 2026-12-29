@@ -380,11 +380,31 @@ jobs:
           exit 1
 
       - name: Run Deep Emulator Flow Playwright Tests
-        run: npx playwright test -c e2e/playwright.config.js e2e/deep-flows.spec.js e2e/expanded-flows.spec.js e2e/navigation-and-guards.spec.js --project=desktop-chrome
+        run: npx playwright test -c e2e/playwright.config.js e2e/deep-flows.spec.js --project=desktop-chrome
         env:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-deep
+
+      - name: Reset Backend Rate-Limit Windows Before Expanded & Guard Flows
+        run: |
+          docker compose restart backend
+          for i in {1..30}; do
+            if curl -sf http://localhost:8085/healthz > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Backend failed to restart cleanly"
+          docker compose logs backend
+          exit 1
+
+      - name: Run Expanded & Navigation Guard Playwright Tests
+        run: npx playwright test -c e2e/playwright.config.js e2e/expanded-flows.spec.js e2e/navigation-and-guards.spec.js --project=desktop-chrome
+        env:
+          DEPLOYED_URL: http://localhost:8085
+          E2E_EMULATOR_FULL: 'true'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-expanded
 
       - name: Upload Playwright Report
         if: always()
