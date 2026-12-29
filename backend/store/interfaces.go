@@ -81,7 +81,6 @@ type ObjectHandle interface {
 // ObjectWriter is an interface for a Storage object writer.
 type ObjectWriter interface {
 	io.WriteCloser
-	SetACL(rules []storage.ACLRule)
 	SetContentType(contentType string)
 }
 
@@ -267,10 +266,6 @@ func (w *ObjectWriterWrapper) Write(p []byte) (n int, err error) {
 
 func (w *ObjectWriterWrapper) Close() error {
 	return w.Writer.Close()
-}
-
-func (w *ObjectWriterWrapper) SetACL(rules []storage.ACLRule) {
-	w.Writer.ACL = rules
 }
 
 func (w *ObjectWriterWrapper) SetContentType(contentType string) {

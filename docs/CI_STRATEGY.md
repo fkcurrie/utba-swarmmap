@@ -53,7 +53,7 @@ While the current suite is comprehensive, several high-value additions can furth
 ### 2.3 Infrastructure & DevOps
 
 - **Dockerfile Linting:** Integrate `hadolint` to ensure Docker best practices.
-- **IaC Scanning:** Use `trivy` or `checkov` to scan `cloudbuild.yaml` and other infrastructure configurations.
+- **IaC Scanning:** Use `trivy` or `checkov` to scan GitHub Actions workflows, Dockerfiles, and other infrastructure configurations.
 - **Advanced Dependency Scanning:** Transition to GitHub CodeQL or Snyk for continuous vulnerability monitoring.
 
 ---
