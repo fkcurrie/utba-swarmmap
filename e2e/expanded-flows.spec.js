@@ -278,17 +278,40 @@ test.describe('Expanded end-to-end flows', () => {
   test('logout clears session so /dashboard and Back navigation redirect to /login', async ({
     page,
   }) => {
-    await loginAs(page, 'qa-collector-a@example.org');
-    await expect(page).toHaveURL(/\/dashboard/);
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    await page.fill('input[name="email"]', 'qa-collector-a@example.org');
+    await page.fill('input[name="password"]', SEED_PASSWORD);
+    await Promise.all([
+      page.waitForURL(/\/dashboard/, { timeout: 15000 }),
+      page.click('button[type="submit"]'),
+    ]);
     await page.goto('/logout', { waitUntil: 'domcontentloaded' });
     await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test('rejected applicant cannot sign in to /dashboard', async ({ page }) => {
-    // Pending user gets pending approval screen (not /dashboard)
-    await loginAs(page, 'qa-pending-a@example.org');
+  test('unverified new applicant cannot sign in to /dashboard', async ({ page }) => {
+    const email = `unverified-e2e-${Date.now()}@example.org`;
+    await page.goto('/register', { waitUntil: 'domcontentloaded' });
+    await page.fill('#name', 'Fresh Applicant');
+    await page.fill('#email', email);
+    await page.fill('#phone', '416-555-4242');
+    await page.fill('#location', 'Toronto');
+    await page.fill('#password', 'StrongPass123!');
+    await page.locator('#step1 button[type="button"]').click();
+    await expect(page.locator('#step2')).toBeVisible();
+    await page.fill('#experience_years', '2');
+    await page.fill('#equipment', 'Veil and box');
+    await page.fill('#competency_notes', 'Two seasons helping club');
+    await Promise.all([
+      page.waitForLoadState('domcontentloaded'),
+      page.locator('#step2 button[type="submit"]').click(),
+    ]);
+    await expect(page.locator('main')).toContainText(/submitted|verify/i);
+
+    // Attempting login before email verification + approval must NOT reach /dashboard.
+    await loginAs(page, email, 'StrongPass123!');
     await expect(page).not.toHaveURL(/\/dashboard/);
-    await expect(page.locator('main')).toContainText(/pending|approval/i);
+    await expect(page.locator('main')).toContainText(/not verified|pending|approval/i);
   });
 });
