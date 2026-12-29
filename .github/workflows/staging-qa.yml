@@ -47,7 +47,7 @@ jobs:
         run: npm ci
 
       - name: Install Playwright Browsers (Chromium + WebKit)
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run 5-Device Playwright Matrix Against Staging
         id: pw
