@@ -234,27 +234,15 @@ test.describe('Expanded end-to-end flows', () => {
     ).toBeEnabled();
   });
 
-  test('reset-password rejects mismatched passwords client-side without leaving page', async ({
+  test('reset-password rejects invalid/expired token on GET with branded recovery page', async ({
     page,
   }) => {
-    const dialogs = [];
-    page.on('dialog', async (d) => {
-      dialogs.push(d.message());
-      await d.accept();
-    });
-
-    await page.goto('/auth/reset-password?token=sample-token', {
+    const resp = await page.goto('/auth/reset-password?token=sample-token', {
       waitUntil: 'domcontentloaded',
     });
-    await page.fill('input[name="password"]', 'ValidPass123!');
-    const confirmInput = page.locator('input[name="confirm_password"], input[name="password_confirm"]');
-    if (await confirmInput.count()) {
-      await confirmInput.first().fill('DifferentPass123!');
-      await page.click('button[type="submit"]');
-      await expect.poll(() => dialogs.length, { timeout: 10000 }).toBe(1);
-      expect(dialogs[0]).toMatch(/do not match/i);
-      await expect(page).toHaveURL(/\/auth\/reset-password/);
-    }
+    expect(resp?.status()).toBe(400);
+    await expect(page.locator('main')).toContainText(/Reset Link Expired/i);
+    await expect(page.locator('main a[href="/auth/forgot-password"]')).toBeVisible();
   });
 
   test('long translated-length labels never overflow on 390px mobile', async ({
