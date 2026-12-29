@@ -912,10 +912,14 @@ document.addEventListener('DOMContentLoaded', function () {
           if (!text) return fallback;
           try {
             const parsed = JSON.parse(text);
-            if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+            if (
+              parsed &&
+              typeof parsed.error === 'string' &&
+              parsed.error.trim()
+            ) {
               return parsed.error.trim();
             }
-          } catch (_) {
+          } catch {
             // Plain-text error response; return as-is.
           }
           return text;
@@ -927,7 +931,10 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (!prepareResponse.ok) {
           throw new Error(
-            await extractErrorMessage(prepareResponse, 'Failed to prepare report'),
+            await extractErrorMessage(
+              prepareResponse,
+              'Failed to prepare report',
+            ),
           );
         }
         const prepareData = await prepareResponse.json();
@@ -972,7 +979,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!confirmResponse.ok) {
           throw new Error(
-            await extractErrorMessage(confirmResponse, 'Failed to confirm report'),
+            await extractErrorMessage(
+              confirmResponse,
+              'Failed to confirm report',
+            ),
           );
         }
 
