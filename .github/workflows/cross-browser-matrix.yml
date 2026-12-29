@@ -1,0 +1,96 @@
+# Copyright (c) 2026 Frank Currie (frank@sfle.ca)
+name: Cross-Browser & Multi-OS E2E Matrix
+
+on:
+  schedule:
+    # Weekly Monday 06:15 UTC sweep across Windows, macOS, and Linux browsers
+    - cron: '15 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Base URL to validate (defaults to https://www.beeswarmmap.org)'
+        required: false
+        default: 'https://www.beeswarmmap.org'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  cross-browser:
+    name: ${{ matrix.os }} / ${{ matrix.project }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chromium
+            project: desktop-chrome
+            include_edge: 'false'
+          - os: ubuntu-latest
+            browser: firefox
+            project: desktop-firefox
+            include_edge: 'false'
+          - os: ubuntu-latest
+            browser: webkit
+            project: desktop-safari
+            include_edge: 'false'
+          - os: windows-latest
+            browser: chromium
+            project: desktop-edge
+            include_edge: 'true'
+          - os: windows-latest
+            browser: firefox
+            project: desktop-firefox
+            include_edge: 'false'
+          - os: macos-latest
+            browser: webkit
+            project: desktop-safari
+            include_edge: 'false'
+          - os: macos-latest
+            browser: firefox
+            project: desktop-firefox
+            include_edge: 'false'
+          - os: macos-latest
+            browser: chromium
+            project: desktop-chrome
+            include_edge: 'false'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browser (Linux)
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Install Playwright browser (Windows / macOS)
+        if: runner.os != 'Linux' && matrix.project != 'desktop-edge'
+        run: npx playwright install ${{ matrix.browser }}
+
+      - name: Run read-only browser validation & accessibility suite
+        env:
+          DEPLOYED_URL: ${{ github.event.inputs.target_url || 'https://www.beeswarmmap.org' }}
+          INCLUDE_EDGE: ${{ matrix.include_edge }}
+        run: npx playwright test -c e2e/playwright.config.js e2e/validate-deployment.spec.js e2e/accessibility.spec.js --project=${{ matrix.project }}
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cross-browser-report-${{ matrix.os }}-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 14
