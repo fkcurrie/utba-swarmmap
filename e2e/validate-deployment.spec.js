@@ -71,7 +71,9 @@ test('deployment validation - basic elements and assets', async ({
       url.includes('nominatim.openstreetmap.org') ||
       url.includes('fonts.googleapis.com') ||
       url.includes('fonts.gstatic.com') ||
-      url.includes('favicon.ico')
+      url.includes('favicon.ico') ||
+      (url.includes('/api/track_event') &&
+        /cancel|abort/i.test(String(errorText)))
     ) {
       console.log(
         `Ignoring failed non-critical request: ${url} (${errorText})`,
