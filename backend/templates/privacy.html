@@ -1,11 +1,11 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<div class="container mt-5 pt-5 pb-5">
+<div class="container py-3 py-md-4">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <h1 class="h2 fw-bold mb-3">Privacy Policy &amp; Data Rights</h1>
-            <p class="text-muted">Applies to {{.Site.AppName}}.</p>
+            <h1 class="h2 fw-bold mb-2">Privacy Policy &amp; Data Rights</h1>
+            <p class="text-muted small mb-3">Applies to {{.Site.AppName}} &middot; Last updated: December 2026.</p>
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-body p-4">
                     <h2 class="h5 fw-bold">1. Data We Collect</h2>
@@ -15,9 +15,12 @@
                     <p>Exact coordinates and reporter contact information are private to authorised collectors and organisation administrators serving the report's region. Public maps and aggregate analytics do not expose personal contact details.</p>
 
                     <h2 class="h5 fw-bold mt-4">3. Retention &amp; Anonymisation</h2>
-                    <p>Personal contact details and uploaded videos are scheduled for deletion or anonymisation after the organisation's configured retention period (default 30 days after capture or archival).</p>
+                    <p>Personal contact details, uploaded photos, and uploaded videos are scheduled for deletion or anonymisation after the organisation's configured retention period (default 30 days after capture or archival).</p>
 
-                    <h2 class="h5 fw-bold mt-4">4. Your Privacy Rights (GDPR / PIPEDA / DSAR)</h2>
+                    <h2 class="h5 fw-bold mt-4">4. Anti-Spam &amp; Bot Protection</h2>
+                    <p>To protect volunteer collectors from hoax reports and automated abuse, forms may use Cloudflare Turnstile verification and short-lived phone-number rate limiting. We do not sell personal data or use advertising trackers.</p>
+
+                    <h2 class="h5 fw-bold mt-4">5. Your Privacy Rights (GDPR / PIPEDA / DSAR)</h2>
                     <p>You may request access to, correction of, export of, or deletion of your personal data at any time by contacting <a href="mailto:{{.Site.DSAREmail}}">{{.Site.DSAREmail}}</a>.</p>
                 </div>
             </div>

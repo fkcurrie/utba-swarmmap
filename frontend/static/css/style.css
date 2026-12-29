@@ -83,8 +83,9 @@ body {
   transition: var(--transition);
 }
 
-.nav-link:hover {
-  color: var(--primary-dark) !important;
+.nav-link:hover,
+.nav-link:focus-visible {
+  color: var(--secondary-color) !important;
   background-color: var(--primary-light);
 }
 
@@ -113,7 +114,7 @@ body {
   background-color: var(--bg-white);
 }
 
-.card:hover {
+.card-interactive:hover {
   transform: translateY(-2px);
   box-shadow: var(--card-shadow-hover);
 }
@@ -123,6 +124,13 @@ body {
   border-radius: var(--border-radius-sm);
   padding: 0.625rem 1.25rem;
   transition: var(--transition);
+}
+
+.btn:focus-visible,
+.nav-link:focus-visible,
+a:focus-visible {
+  outline: 3px solid #0a58ca;
+  outline-offset: 2px;
 }
 
 .btn-primary {
@@ -200,9 +208,12 @@ footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
     padding: 0.75rem 0;
     border-bottom: 1px solid rgb(0 0 0 / 5%);
     text-align: right;
+    overflow-wrap: anywhere;
   }
 
   .responsive-card-table tbody td:last-child {
@@ -456,7 +467,7 @@ footer {
 }
 
 .sf-map-frame {
-  height: 540px;
+  height: clamp(320px, 58vh, 540px);
   border: 1px solid rgb(0 0 0 / 8%);
   background-color: #e5e7eb;
 }
@@ -494,9 +505,11 @@ footer {
 
 .maplibregl-popup-close-button,
 .mapboxgl-popup-close-button {
+  min-width: 40px;
+  min-height: 40px;
   padding: 8px;
   color: #fff;
-  font-size: 16px;
+  font-size: 18px;
   z-index: 10;
 }
 
@@ -536,4 +549,14 @@ footer {
   background-color: #e67e00;
   transform: translateY(-1px);
   box-shadow: 0 4px 8px rgb(255 140 0 / 30%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

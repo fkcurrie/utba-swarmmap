@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<div class="container mt-5 pt-5">
+<div class="container py-3 py-md-4">
     <div class="row justify-content-center">
         <div class="col-md-8 col-lg-6">
             <div class="card border-0 shadow-lg" style="border-radius: var(--border-radius-lg);">
@@ -43,6 +43,21 @@
                                 <label for="password" class="form-label small fw-bold text-muted text-uppercase tracking-wider">Password</label>
                                 <input type="password" class="form-control bg-light border-0 p-3" id="password" name="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters">
                             </div>
+                            {{if .Organizations}}
+                            <div class="mb-4">
+                                <label for="org_slug" class="form-label small fw-bold text-muted text-uppercase tracking-wider">Local Beekeeping Club (Optional)</label>
+                                <select class="form-select bg-light border-0 p-3" id="org_slug" name="org_slug">
+                                    <option value="">Not sure / unassigned</option>
+                                    {{range .Organizations}}
+                                    {{if eq $.SelectedOrgSlug .Slug}}
+                                    <option value="{{.Slug}}" selected>{{.Name}}</option>
+                                    {{else}}
+                                    <option value="{{.Slug}}">{{.Name}}</option>
+                                    {{end}}
+                                    {{end}}
+                                </select>
+                            </div>
+                            {{end}}
                             <button type="button" class="btn btn-primary w-100 py-3 shadow-sm" onclick="nextStep(2)">Next: Experience Details</button>
                         </div>
 

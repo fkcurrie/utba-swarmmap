@@ -1,13 +1,51 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<div class="container mt-5 pt-5 pb-5">
-    <div class="d-flex align-items-center justify-content-between mb-4">
+<div class="container py-3 py-md-4 pb-5">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
             <h1 class="h2 fw-bold mb-1">Platform Console</h1>
             <p class="text-muted mb-0">Metadata-only control plane &mdash; no reporter PII or media is displayed here.</p>
         </div>
         <span class="badge bg-dark">Google OAuth Only</span>
+    </div>
+
+    {{if or .Config.PauseIntake .Config.DisableAI}}
+    <div class="alert alert-warning border-warning d-flex align-items-center gap-2 mb-4" role="alert">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <div>
+            <strong>Active overrides:</strong>
+            {{if .Config.PauseIntake}}Public swarm intake is currently <strong>paused</strong>.{{end}}
+            {{if .Config.DisableAI}}AI photo checks are currently <strong>disabled</strong>.{{end}}
+        </div>
+    </div>
+    {{end}}
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm text-center py-3">
+                <div class="h3 fw-bold mb-0 text-warning-emphasis">{{.PendingOrgs}}</div>
+                <div class="small text-muted text-uppercase fw-bold">Pending</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm text-center py-3">
+                <div class="h3 fw-bold mb-0 text-success">{{.VerifiedOrgs}}</div>
+                <div class="small text-muted text-uppercase fw-bold">Verified</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm text-center py-3">
+                <div class="h3 fw-bold mb-0 text-danger">{{.SuspendedOrgs}}</div>
+                <div class="small text-muted text-uppercase fw-bold">Suspended</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card border-0 shadow-sm text-center py-3">
+                <div class="h3 fw-bold mb-0 {{if .Config.PauseIntake}}text-danger{{else}}text-success{{end}}">{{if .Config.PauseIntake}}Paused{{else}}Live{{end}}</div>
+                <div class="small text-muted text-uppercase fw-bold">Intake</div>
+            </div>
+        </div>
     </div>
 
     <div class="card border-0 shadow-sm mb-4">
@@ -36,33 +74,40 @@
         <div class="card-header bg-white fw-bold">Organisation Verification Queue</div>
         <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-sm align-middle mb-0 responsive-card-table">
                     <thead>
                         <tr>
-                            <th>Slug</th>
+                            <th class="ps-3">Slug</th>
                             <th>Name</th>
                             <th>Region</th>
                             <th>Status</th>
-                            <th>Action</th>
+                            <th class="pe-3">Action</th>
                         </tr>
                     </thead>
                     <tbody>
                         {{range .Organizations}}
                         <tr>
-                            <td class="small"><code>{{.Slug}}</code>{{if .IsTest}} <span class="badge bg-warning text-dark">test</span>{{end}}</td>
-                            <td class="small">{{.Name}}</td>
-                            <td class="small"><span class="badge bg-secondary">{{.DataRegion}}</span>{{if .PreferredCountry}} <span class="badge bg-info text-dark" title="Requested country residency">{{.PreferredCountry}}</span>{{with index $.ResidencyByCode .PreferredCountry}}{{if .GCPRegion}} <span class="text-muted small">({{.GCPRegion}}{{if not .SupportsNativeDomainMapping}}, firebase{{end}})</span>{{end}}{{end}}{{end}}{{if .DisableGlobalAI}} <span class="badge bg-dark" title="Global AI triage disabled">no-global-ai</span>{{end}}</td>
-                            <td class="small"><span class="badge bg-light text-dark border">{{.Status}}</span></td>
-                            <td class="small">
-                                <form action="/platform/orgs/status" method="POST" class="d-flex gap-2 align-items-center">
+                            <td class="ps-3 small" data-label="Slug">
+                                {{if eq .Status "verified"}}
+                                <a href="/c/{{.Slug}}" target="_blank" rel="noopener noreferrer"><code>{{.Slug}}</code></a>
+                                {{else}}
+                                <code>{{.Slug}}</code>
+                                {{end}}
+                                {{if .IsTest}} <span class="badge bg-warning text-dark">test</span>{{end}}
+                            </td>
+                            <td class="small" data-label="Name">{{.Name}}</td>
+                            <td class="small" data-label="Region"><span class="badge bg-secondary">{{.DataRegion}}</span>{{if .PreferredCountry}} <span class="badge bg-info text-dark" title="Requested country residency">{{.PreferredCountry}}</span>{{with index $.ResidencyByCode .PreferredCountry}}{{if .GCPRegion}} <span class="text-muted small">({{.GCPRegion}}{{if not .SupportsNativeDomainMapping}}, firebase{{end}})</span>{{end}}{{end}}{{end}}{{if .DisableGlobalAI}} <span class="badge bg-dark" title="Global AI triage disabled">no-global-ai</span>{{end}}</td>
+                            <td class="small" data-label="Status"><span class="badge {{if eq .Status "verified"}}bg-success-subtle text-success{{else if eq .Status "suspended"}}bg-danger-subtle text-danger{{else}}bg-warning-subtle text-warning-emphasis{{end}}">{{.Status}}</span></td>
+                            <td class="pe-3 small" data-label="Action">
+                                <form action="/platform/orgs/status" method="POST" class="d-flex flex-wrap gap-2 align-items-center" onsubmit="return this.status.value !== 'suspended' || confirm('Suspend this organisation? Its public /c/ link will stop working.');">
                                     {{if $.User}}<input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">{{end}}
                                     <input type="hidden" name="slug" value="{{.Slug}}">
                                     <select name="status" class="form-select form-select-sm" style="width: auto;" aria-label="Status">
-                                        <option value="verified">Verify</option>
-                                        <option value="suspended">Suspend</option>
-                                        <option value="pending">Pending</option>
+                                        <option value="verified" {{if eq .Status "verified"}}selected{{end}}>Verified</option>
+                                        <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>Suspended</option>
+                                        <option value="pending" {{if eq .Status "pending"}}selected{{end}}>Pending</option>
                                     </select>
-                                    <input type="text" name="reason" class="form-control form-control-sm" placeholder="Audit reason" required>
+                                    <input type="text" name="reason" class="form-control form-control-sm" style="min-width: 140px;" placeholder="Audit reason" required>
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Update</button>
                                 </form>
                             </td>
@@ -80,25 +125,33 @@
         <div class="card-header bg-white fw-bold">Append-Only Audit Log</div>
         <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-sm mb-0">
+                <table class="table table-sm mb-0 responsive-card-table">
                     <thead>
                         <tr>
-                            <th>Timestamp</th>
+                            <th class="ps-3">Timestamp</th>
                             <th>Actor</th>
                             <th>Action</th>
-                            <th>Reason</th>
+                            <th>Change</th>
+                            <th class="pe-3">Reason</th>
                         </tr>
                     </thead>
                     <tbody>
                         {{range .AuditLogs}}
                         <tr>
-                            <td class="small">{{.Timestamp}}</td>
-                            <td class="small">{{.Actor}}</td>
-                            <td class="small"><code>{{.Action}}</code></td>
-                            <td class="small">{{.Reason}}</td>
+                            <td class="ps-3 small text-nowrap" data-label="Timestamp">{{.Timestamp.UTC.Format "2006-01-02 15:04 UTC"}}</td>
+                            <td class="small" data-label="Actor">{{.Actor}}</td>
+                            <td class="small" data-label="Action"><code>{{.Action}}</code></td>
+                            <td class="small" data-label="Change">
+                                {{if .After}}
+                                    {{range $k, $v := .After}}<span class="badge bg-light text-dark border me-1">{{$k}}: {{$v}}</span>{{end}}
+                                {{else}}
+                                    <span class="text-muted">&mdash;</span>
+                                {{end}}
+                            </td>
+                            <td class="pe-3 small" data-label="Reason">{{.Reason}}</td>
                         </tr>
                         {{else}}
-                        <tr><td colspan="4" class="text-muted text-center py-3">No audit events recorded yet.</td></tr>
+                        <tr><td colspan="5" class="text-muted text-center py-3">No audit events recorded yet.</td></tr>
                         {{end}}
                     </tbody>
                 </table>

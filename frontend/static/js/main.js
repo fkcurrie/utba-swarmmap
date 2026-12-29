@@ -1105,7 +1105,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const btn = e.target.closest('.view-media-btn');
     if (btn) {
       try {
-        const urls = JSON.parse(btn.getAttribute('data-media-urls'));
+        const raw =
+          btn.getAttribute('data-media-items') ||
+          btn.getAttribute('data-media-urls');
+        const urls = JSON.parse(raw);
         openMediaViewer(urls);
       } catch (err) {
         console.warn('Error parsing media URLs:', err);

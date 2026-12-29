@@ -51,7 +51,7 @@
                                         <td class="small text-muted" data-label="Joined">{{.CreatedAt.Format "Jan 02, 2006"}}</td>
                                         <td class="pe-4" data-label="Actions">
                                             {{if ne .Role "site_admin"}}
-                                                <form method="POST" action="/admin/promote_user" class="d-flex align-items-center justify-content-end justify-content-md-start" aria-label="Update user role">
+                                                <form method="POST" action="/admin/promote_user" class="d-flex align-items-center justify-content-end justify-content-md-start" aria-label="Update user role" onsubmit="return this.role.value !== 'site_admin' || confirm('Promote this user to permanent Site Admin?');">
                                                     <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                                     <input type="hidden" name="userID" value="{{.ID}}">
                                                     <select name="role" class="form-select form-select-sm me-2 border-0 bg-light" style="width: auto;" aria-label="Select new role">
@@ -88,7 +88,7 @@
                     <div class="card-body p-0">
                         {{if .PendingUsers}}
                             <div class="table-responsive">
-                                <table class="table table-hover align-middle mb-0">
+                                <table class="table table-hover align-middle mb-0 responsive-card-table">
                                     <thead class="bg-light small text-uppercase text-muted">
                                         <tr>
                                             <th class="ps-4">Collector</th>
@@ -99,11 +99,11 @@
                                     <tbody>
                                         {{range .PendingUsers}}
                                         <tr>
-                                            <td class="ps-4">
+                                            <td class="ps-4" data-label="Collector">
                                                 <span class="fw-bold d-block">{{.Name}}</span>
-                                                <small class="text-muted">{{.Email}}</small>
+                                                <small class="text-muted"><a href="mailto:{{.Email}}">{{.Email}}</a></small>
                                             </td>
-                                            <td class="small">
+                                            <td class="small" data-label="Location">
                                                 {{.Location}}
                                                 <div class="mt-1">
                                                     <button class="btn btn-link btn-sm p-0 text-decoration-none x-small" type="button" data-bs-toggle="collapse" data-bs-target="#details-{{.ID}}" aria-expanded="false">
@@ -111,14 +111,14 @@
                                                     </button>
                                                 </div>
                                             </td>
-                                            <td class="pe-4 text-end">
+                                            <td class="pe-4 text-end" data-label="Actions">
                                                 <div class="d-flex justify-content-end gap-2">
                                                     <form method="POST" action="/admin/approve_user">
                                                         <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                                         <input type="hidden" name="userID" value="{{.ID}}">
                                                         <button type="submit" class="btn btn-sm btn-success px-3">Approve</button>
                                                     </form>
-                                                    <form method="POST" action="/admin/reject_user">
+                                                    <form method="POST" action="/admin/reject_user" onsubmit="return confirm('Reject this applicant?');">
                                                         <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                                         <input type="hidden" name="userID" value="{{.ID}}">
                                                         <button type="submit" class="btn btn-sm btn-outline-danger px-3">Reject</button>
@@ -130,15 +130,15 @@
                                             <td colspan="3" class="px-4 py-3">
                                                 <div class="row g-3">
                                                     <div class="col-md-4">
-                                                        <h4 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Experience</h4>
+                                                        <h3 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Experience</h3>
                                                         <p class="mb-0 small">{{.ExperienceYears}} years</p>
                                                     </div>
                                                     <div class="col-md-4">
-                                                        <h4 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Equipment</h4>
+                                                        <h3 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Equipment</h3>
                                                         <p class="mb-0 small">{{.Equipment}}</p>
                                                     </div>
                                                     <div class="col-md-4">
-                                                        <h4 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Competency</h4>
+                                                        <h3 class="h6 fw-bold text-muted text-uppercase small" style="font-size: 0.7rem;">Competency</h3>
                                                         <p class="mb-0 x-small">{{.CompetencyNotes}}</p>
                                                     </div>
                                                 </div>

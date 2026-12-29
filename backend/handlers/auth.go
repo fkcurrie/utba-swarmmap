@@ -32,9 +32,33 @@ func (h *Handlers) LoginPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// RegisterPageHandler renders the registration page.
-func (h *Handlers) RegisterPageHandler(w http.ResponseWriter, _ *http.Request) {
-	err := h.Templates.ExecuteTemplate(w, "register.html", h.baseTemplateData("Register", nil))
+// dummyBcryptHash is generated at startup to equalise login response timing when an account does not exist.
+var dummyBcryptHash []byte
+
+func init() {
+	if h, err := bcrypt.GenerateFromPassword([]byte(uuid.NewString()), bcrypt.DefaultCost); err == nil {
+		dummyBcryptHash = h
+	}
+}
+
+// RegisterPageHandler renders the registration page with verified clubs for routing.
+func (h *Handlers) RegisterPageHandler(w http.ResponseWriter, r *http.Request) {
+	data := h.baseTemplateData("Register", nil)
+	if h.OrgStore != nil {
+		if allOrgs, err := h.OrgStore.ListOrganizations(r.Context()); err == nil {
+			verified := make([]models.Organization, 0, len(allOrgs))
+			for _, o := range allOrgs {
+				if o.Status == "verified" && !o.IsTest {
+					verified = append(verified, o)
+				}
+			}
+			data["Organizations"] = verified
+		}
+	}
+	if orgSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("org"))); orgSlug != "" {
+		data["SelectedOrgSlug"] = orgSlug
+	}
+	err := h.Templates.ExecuteTemplate(w, "register.html", data)
 	if err != nil {
 		slog.Error("Error rendering register page", "error", err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -70,6 +94,7 @@ func (h *Handlers) UsernameLoginHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if user == nil || user.PasswordHash == "" {
+		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
 		h.renderLoginPageWithError(w, "Invalid email or password")
 		return
 	}
@@ -126,7 +151,22 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	equipment := r.FormValue("equipment")
 	competencyNotes := r.FormValue("competency_notes")
 
-	experienceYears, _ := strconv.Atoi(experienceYearsStr)
+	experienceYears := 0
+	if strings.TrimSpace(experienceYearsStr) != "" {
+		parsedYears, convErr := strconv.Atoi(strings.TrimSpace(experienceYearsStr))
+		if convErr != nil || parsedYears < 0 || parsedYears > 100 {
+			h.renderRegisterPageWithError(w, "Years of experience must be a whole number between 0 and 100")
+			return
+		}
+		experienceYears = parsedYears
+	}
+
+	var matchedOrgID string
+	if orgSlug := strings.ToLower(strings.TrimSpace(r.FormValue("org_slug"))); orgSlug != "" && h.OrgStore != nil {
+		if org, orgErr := h.OrgStore.GetOrganizationBySlug(r.Context(), orgSlug); orgErr == nil && org != nil && org.Status == "verified" {
+			matchedOrgID = org.ID
+		}
+	}
 
 	ctx := r.Context()
 	existingUser, err := h.Store.GetUserByEmail(ctx, email)
@@ -157,6 +197,7 @@ func (h *Handlers) UsernameRegisterHandler(w http.ResponseWriter, r *http.Reques
 	verificationToken := uuid.New().String()
 
 	user := models.User{
+		OrgID:             matchedOrgID,
 		Email:             email,
 		Name:              name,
 		Phone:             phone,
@@ -406,9 +447,19 @@ func (h *Handlers) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if r.Method == http.MethodGet {
+		user, err := h.Store.GetUserByResetToken(r.Context(), token)
+		if err != nil {
+			slog.Error("Error getting user by reset token", "error", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			return
+		}
+		if user == nil || user.ResetTokenExpiresAt.Before(time.Now()) {
+			h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Reset Link Expired", "This password reset link is invalid or has expired. Please request a new reset email.", "/auth/forgot-password", "Request New Reset Link")
+			return
+		}
 		data := h.baseTemplateData("Reset Password", nil)
 		data["Token"] = token
-		err := h.Templates.ExecuteTemplate(w, "reset-password.html", data)
+		err = h.Templates.ExecuteTemplate(w, "reset-password.html", data)
 		if err != nil {
 			slog.Error("Error rendering reset-password page", "error", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)

@@ -3,12 +3,18 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
 )
+
+type swarmListViewItem struct {
+	models.SwarmReport
+	MediaURLsJSON string
+}
 
 func (h *Handlers) SwarmListHandler(w http.ResponseWriter, r *http.Request) {
 	session, ok := r.Context().Value(SessionContextKey).(*models.Session)
@@ -26,13 +32,24 @@ func (h *Handlers) SwarmListHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().UTC()
+	items := make([]swarmListViewItem, 0, len(swarms))
 	for i := range swarms {
 		swarms[i].ReportedMediaURLs = h.signMediaURLs(swarms[i].ReportedMediaURLs, now)
 		swarms[i].CapturedMediaURLs = h.signMediaURLs(swarms[i].CapturedMediaURLs, now)
+		mediaJSON := "[]"
+		if len(swarms[i].ReportedMediaURLs) > 0 {
+			if b, jErr := json.Marshal(swarms[i].ReportedMediaURLs); jErr == nil {
+				mediaJSON = string(b)
+			}
+		}
+		items = append(items, swarmListViewItem{
+			SwarmReport:   swarms[i],
+			MediaURLsJSON: mediaJSON,
+		})
 	}
 
 	data := h.baseTemplateData("Swarm List", session)
-	data["Swarms"] = swarms
+	data["Swarms"] = items
 	err = h.Templates.ExecuteTemplate(w, "swarmlist.html", data)
 	if err != nil {
 		slog.Error("Error executing swarm list template", "error", err)

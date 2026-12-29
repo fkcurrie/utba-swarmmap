@@ -1,21 +1,21 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<div class="container mt-5 pt-5">
+<div class="container py-3 py-md-4">
     <div class="row justify-content-center">
         <div class="col-md-6">
             <div class="card">
                 <div class="card-header">
-                    <h4>Account Pending Approval</h4>
+                    <h1 class="h4 mb-0">Account Pending Approval</h1>
                 </div>
                 <div class="card-body">
                     <div class="alert alert-info">
-                        <h6>Hello {{.Name}}!</h6>
+                        <h2 class="h6 fw-bold">Hello {{.Name}}!</h2>
                         <p>Your account has been created and is pending administrator approval.</p>
                         <p>An organisation administrator will review your request and approve your access to the swarm collector dashboard.</p>
                         <p>You'll be able to log in once your account has been approved.</p>
                     </div>
-                    <a href="/" class="btn btn-primary">Return to Map</a>
+                    <a href="/map" class="btn btn-primary">Return to Map</a>
                 </div>
             </div>
         </div>

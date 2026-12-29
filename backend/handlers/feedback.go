@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
@@ -49,8 +50,14 @@ type VertexAIService struct {
 	Model  string
 }
 
+var (
+	untrustedFeedbackCloseRe = regexp.MustCompile(`(?i)</\s*untrusted_feedback_data\s*>`)
+	untrustedFeedbackOpenRe  = regexp.MustCompile(`(?i)<\s*untrusted_feedback_data\s*>`)
+)
+
 func sanitizePromptDelimiter(s string) string {
-	return strings.ReplaceAll(s, "</untrusted_feedback_data>", "[/untrusted_feedback_data]")
+	s = untrustedFeedbackCloseRe.ReplaceAllString(s, "[/untrusted_feedback_data]")
+	return untrustedFeedbackOpenRe.ReplaceAllString(s, "[untrusted_feedback_data]")
 }
 
 func buildFeedbackPrompt(rawText string, feedbackType string, fbCtx FeedbackContext) string {

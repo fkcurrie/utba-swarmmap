@@ -141,11 +141,14 @@
                                             <span class="fw-bold d-block text-dark">{{.NearestIntersection}}</span>
                                             <small class="text-muted d-block">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</small>
                                             {{if .ReporterPhone}}
-                                            <small class="text-muted d-block mt-1"><i class="fa-solid fa-phone me-1"></i>{{.ReporterPhone}} &middot; Confirm by phone before heading out</small>
+                                            <small class="text-muted d-block mt-1"><i class="fa-solid fa-phone me-1" aria-hidden="true"></i><a href="tel:{{.ReporterPhone}}" class="fw-semibold text-decoration-none">{{.ReporterPhone}}</a> &middot; Confirm by phone before heading out</small>
                                             {{end}}
-                                            {{if .PossibleDuplicate}}
-                                            <span class="badge bg-warning-subtle text-warning-emphasis mt-1">Possible duplicate</span>
-                                            {{end}}
+                                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                                <a href="https://www.google.com/maps/search/?api=1&amp;query={{printf "%.6f" .Latitude}},{{printf "%.6f" .Longitude}}" target="_blank" rel="noopener noreferrer" class="badge bg-light text-dark border text-decoration-none"><i class="fa-solid fa-diamond-turn-right me-1" aria-hidden="true"></i>Directions</a>
+                                                {{if .PossibleDuplicate}}
+                                                <span class="badge bg-warning-subtle text-warning-emphasis">Possible duplicate</span>
+                                                {{end}}
+                                            </div>
                                         </div>
                                         <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1 text-nowrap">
                                             {{.Status}}
@@ -176,7 +179,7 @@
                                                 <input type="hidden" name="action" value="unassign">
                                                 <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
                                             </form>
-                                            <form method="POST" action="/update_swarm_status" class="d-inline">
+                                            <form method="POST" action="/update_swarm_status" class="d-inline" onsubmit="return confirm('Mark this report as a false alarm and hide it from the public map?');">
                                                 <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
                                                 <input type="hidden" name="id" value="{{.ID}}">
                                                 <input type="hidden" name="status" value="Spam">
@@ -193,7 +196,7 @@
                                     <i class="fa-solid fa-clipboard-list fa-3x"></i>
                                 </div>
                                 <p class="text-muted">You haven't claimed any swarms yet.</p>
-                                <p class="small text-muted">Claim a swarm from the list on the left.</p>
+                                <p class="small text-muted">Claim a swarm from Available Swarms.</p>
                             </div>
                         {{end}}
                     </div>

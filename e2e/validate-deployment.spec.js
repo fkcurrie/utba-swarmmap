@@ -350,7 +350,7 @@ test('deployment validation - basic elements and assets', async ({
   // Check legend items specifically within the aside area for robustness
   console.log('Verifying legend items...');
   const legendItems = page.locator('aside .legend-item');
-  await expect(legendItems).toHaveCount(5);
+  await expect(legendItems).toHaveCount(6);
 
   // Verify specific legend text and colors for robustness
   const expectedLegend = [
