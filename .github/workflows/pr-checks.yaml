@@ -361,7 +361,7 @@ jobs:
         run: go run ./cmd/seed_e2e
 
       - name: Run Playwright tests
-        run: npx playwright test -c e2e/playwright.config.js --grep-invert "Deep emulator flows|Expanded end-to-end flows|Full navigation, guards, and multi-viewport checks|Terms page and club local terms flows"
+        run: npx playwright test -c e2e/playwright.config.js --grep-invert "Deep emulator flows|Expanded end-to-end flows|Full navigation, guards, and multi-viewport checks|Terms page and club local terms flows|Cookieless analytics and admin panel"
         env:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'
@@ -400,7 +400,7 @@ jobs:
           exit 1
 
       - name: Run Expanded & Navigation Guard Playwright Tests
-        run: npx playwright test -c e2e/playwright.config.js e2e/expanded-flows.spec.js e2e/navigation-and-guards.spec.js e2e/terms-and-club-setup.spec.js --project=desktop-chrome
+        run: npx playwright test -c e2e/playwright.config.js e2e/expanded-flows.spec.js e2e/navigation-and-guards.spec.js e2e/terms-and-club-setup.spec.js e2e/analytics.spec.js --project=desktop-chrome
         env:
           DEPLOYED_URL: http://localhost:8085
           E2E_EMULATOR_FULL: 'true'

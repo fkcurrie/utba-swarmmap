@@ -1148,6 +1148,143 @@ document.addEventListener('DOMContentLoaded', function () {
       body: JSON.stringify({ visitorId: visitorId }),
     }).catch((err) => console.warn('Failed to track visit:', err));
   })();
+
+  (function trackPageAndClicks() {
+    const sendAnalyticsEvent = (type, key, referrer) => {
+      const payload = JSON.stringify({
+        type: type,
+        key: key,
+        referrer: referrer || '',
+      });
+      try {
+        if (navigator.sendBeacon) {
+          const blob = new Blob([payload], { type: 'application/json' });
+          if (navigator.sendBeacon('/api/track_event', blob)) return;
+        }
+      } catch {
+        // Fall through to keepalive fetch
+      }
+      fetch('/api/track_event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    };
+
+    const resolvePageKey = (pathname) => {
+      const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+      if (path === '/') return 'home';
+      if (path === '/map') return 'map';
+      if (path === '/about') return 'about';
+      if (path === '/register') return 'register';
+      if (path === '/terms') return 'terms';
+      if (path === '/privacy') return 'privacy';
+      if (path === '/changelog') return 'changelog';
+      if (path === '/login') return 'login';
+      if (path === '/dashboard') return 'dashboard';
+      if (/^\/c\/[^/]+\/terms$/i.test(path)) return 'club_terms';
+      return '';
+    };
+
+    const classifyReferrer = () => {
+      if (!document.referrer) return 'direct';
+      try {
+        const host = new URL(document.referrer).hostname.toLowerCase();
+        if (host === window.location.hostname.toLowerCase()) return 'direct';
+        if (
+          /(google\.|bing\.com|duckduckgo\.com|yahoo\.|ecosia\.org|startpage\.com|brave\.com|qwant\.com)/.test(
+            host,
+          )
+        ) {
+          return 'search';
+        }
+        if (
+          /(facebook\.com|fb\.com|instagram\.com|twitter\.com|x\.com|t\.co|reddit\.com|linkedin\.com|threads\.net|bsky\.app|mastodon\.|tiktok\.com|youtube\.com|youtu\.be|nextdoor\.com)/.test(
+            host,
+          )
+        ) {
+          return 'social';
+        }
+        return 'other';
+      } catch {
+        return 'other';
+      }
+    };
+
+    const pageKey = resolvePageKey(window.location.pathname);
+    if (pageKey) {
+      sendAnalyticsEvent('page_view', pageKey, classifyReferrer());
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const explicit = target.closest('[data-track]');
+      if (explicit) {
+        sendAnalyticsEvent('click', explicit.getAttribute('data-track'));
+        return;
+      }
+      if (target.closest('#reportSwarmBtn')) {
+        sendAnalyticsEvent('click', 'report_swarm_open');
+        return;
+      }
+      if (target.closest('#findHubBtn')) {
+        sendAnalyticsEvent('click', 'find_hub');
+        return;
+      }
+      if (target.closest('[data-bs-target="#applyOrgModal"]')) {
+        sendAnalyticsEvent('click', 'club_setup_open');
+        return;
+      }
+      const claimForm = target.closest(
+        'form[action="/assign_swarm"] button[type="submit"], form[action="/claim_swarm"] button[type="submit"]',
+      );
+      if (claimForm && /claim/i.test(claimForm.textContent || '')) {
+        sendAnalyticsEvent('click', 'claim_swarm');
+        return;
+      }
+      const capturedBtn = target.closest(
+        'form[action="/update_swarm_status"] button[type="submit"]',
+      );
+      if (capturedBtn && /capture/i.test(capturedBtn.textContent || '')) {
+        sendAnalyticsEvent('click', 'mark_captured');
+        return;
+      }
+      const link = target.closest('a[href]');
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      if (href === '/map') {
+        sendAnalyticsEvent('click', 'open_live_map');
+      } else if (href === '/register' || href.startsWith('/register?')) {
+        sendAnalyticsEvent('click', 'become_collector');
+      } else if (/^\/c\/[^/]+\/terms$/i.test(href)) {
+        sendAnalyticsEvent('click', 'club_terms_click');
+      } else if (href.startsWith('tel:')) {
+        sendAnalyticsEvent('click', 'call_reporter');
+      } else if (href.includes('google.com/maps/search')) {
+        sendAnalyticsEvent('click', 'directions_click');
+      } else if (href.includes('docs.beeswarmmap.org')) {
+        sendAnalyticsEvent('click', 'docs_click');
+      } else if (href.includes('github.com/fkcurrie/utba-swarmmap')) {
+        sendAnalyticsEvent('click', 'github_click');
+      }
+    });
+
+    const reportFormEl = document.getElementById('reportSwarmForm');
+    if (reportFormEl) {
+      reportFormEl.addEventListener('submit', () =>
+        sendAnalyticsEvent('click', 'report_swarm_submit'),
+      );
+    }
+    const clubFormEl = document.getElementById('applyOrgForm');
+    if (clubFormEl) {
+      clubFormEl.addEventListener('submit', () =>
+        sendAnalyticsEvent('click', 'club_setup_submit'),
+      );
+    }
+  })();
 });
 
 async function getNearestIntersection(lat, lng) {

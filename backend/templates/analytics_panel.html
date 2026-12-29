@@ -1,0 +1,336 @@
+<!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
+<section class="row mb-5" aria-labelledby="site-traffic-heading" id="analyticsPanelSection">
+    <div class="col-md-12">
+        <div class="card border-0 shadow-sm overflow-hidden">
+            <div class="card-header bg-white border-bottom-0 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-4 px-4">
+                <div>
+                    <h2 id="site-traffic-heading" class="h5 mb-0 fw-bold text-secondary">
+                        <i class="fa-solid fa-chart-line me-2 text-info" aria-hidden="true"></i> Site Traffic &amp; Activity Analytics
+                    </h2>
+                    <p class="small text-muted mb-0">Anonymous daily counters (400-day retention) &mdash; no raw IP addresses stored.</p>
+                </div>
+                <div class="btn-group btn-group-sm bg-light p-1 rounded" role="group" aria-label="Analytics date range" id="traffic-filter">
+                    <button type="button" class="btn btn-sm btn-outline-dark border-0" data-range="24h">24H</button>
+                    <button type="button" class="btn btn-sm btn-outline-dark border-0 active" data-range="7d">7D</button>
+                    <button type="button" class="btn btn-sm btn-outline-dark border-0" data-range="30d">30D</button>
+                    <button type="button" class="btn btn-sm btn-outline-dark border-0" data-range="6m">6M</button>
+                    <button type="button" class="btn btn-sm btn-outline-dark border-0" data-range="12m">12M</button>
+                </div>
+            </div>
+            <div class="card-body px-4 pb-4">
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-3 text-center bg-light">
+                            <div class="h4 fw-bold mb-0" id="analyticsTotalVisits">0</div>
+                            <div class="small text-muted text-uppercase fw-bold">Unique Visitors</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-3 text-center bg-light">
+                            <div class="h4 fw-bold mb-0 text-primary" id="analyticsTotalViews">0</div>
+                            <div class="small text-muted text-uppercase fw-bold">Page Views</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-3 text-center bg-light">
+                            <div class="h4 fw-bold mb-0 text-success" id="analyticsTotalClicks">0</div>
+                            <div class="small text-muted text-uppercase fw-bold">Tracked Clicks</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="border rounded-3 p-3 text-center bg-light">
+                            <div class="h4 fw-bold mb-0 text-warning-emphasis" id="analyticsReportOpens">0</div>
+                            <div class="small text-muted text-uppercase fw-bold">Report Opens</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <canvas id="trafficChart" height="100" aria-label="Daily unique visitors and page views chart"></canvas>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6 col-lg-3">
+                        <h3 class="h6 fw-bold text-uppercase text-muted small mb-2">Top Pages</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <tbody id="analyticsPagesBody">
+                                    <tr><td class="small text-muted">No data yet.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <h3 class="h6 fw-bold text-uppercase text-muted small mb-2">Public &amp; Conversion Clicks</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <tbody id="analyticsPublicClicksBody">
+                                    <tr><td class="small text-muted">No data yet.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <h3 class="h6 fw-bold text-uppercase text-muted small mb-2">Collector Actions</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <tbody id="analyticsCollectorClicksBody">
+                                    <tr><td class="small text-muted">No data yet.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-md-6 col-lg-3">
+                        <h3 class="h6 fw-bold text-uppercase text-muted small mb-2">Referrer Sources</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <tbody id="analyticsReferrersBody">
+                                    <tr><td class="small text-muted">No data yet.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border-top pt-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <h3 class="h6 fw-bold text-uppercase text-muted small mb-0">Approximate Location &amp; Network (Aggregate Only)</h3>
+                        <span class="small text-muted" id="analyticsGeoNotice" style="display: none;">Mount GeoLite2 City/ASN databases (<code>GEOIP_CITY_DB_PATH</code>, <code>GEOIP_ASN_DB_PATH</code>) or enable proxy geo headers to populate these tables.</span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6 col-lg-3">
+                            <h4 class="small fw-bold text-muted mb-1">Countries</h4>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                    <tbody id="analyticsCountriesBody">
+                                        <tr><td class="small text-muted">No data yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3">
+                            <h4 class="small fw-bold text-muted mb-1">Regions</h4>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                    <tbody id="analyticsRegionsBody">
+                                        <tr><td class="small text-muted">No data yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3">
+                            <h4 class="small fw-bold text-muted mb-1">Cities</h4>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                    <tbody id="analyticsCitiesBody">
+                                        <tr><td class="small text-muted">No data yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="col-md-6 col-lg-3">
+                            <h4 class="small fw-bold text-muted mb-1">ISPs</h4>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                    <tbody id="analyticsISPsBody">
+                                        <tr><td class="small text-muted">No data yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script src="{{if .FrontendAssetsURL}}{{.FrontendAssetsURL}}{{end}}/static/vendor/chart.js/chart.umd.js"></script>
+<script>
+    (function () {
+        var LABELS = {
+            home: 'Home (/)',
+            map: 'Live map (/map)',
+            about: 'About (/about)',
+            register: 'Register (/register)',
+            terms: 'Terms (/terms)',
+            privacy: 'Privacy (/privacy)',
+            club_terms: 'Club terms (/c/*/terms)',
+            changelog: 'Changelog (/changelog)',
+            login: 'Sign in (/login)',
+            dashboard: 'Dashboard (/dashboard)',
+            open_live_map: 'Open live map',
+            report_swarm_open: 'Open report form',
+            report_swarm_submit: 'Submit report',
+            club_setup_open: 'Open club setup',
+            club_setup_submit: 'Submit club setup',
+            become_collector: 'Become a collector',
+            find_hub: 'Find nearest hub',
+            club_terms_click: 'Open club terms',
+            docs_click: 'Open documentation',
+            github_click: 'Open GitHub',
+            claim_swarm: 'Claim swarm',
+            directions_click: 'Open directions',
+            call_reporter: 'Call reporter',
+            mark_captured: 'Mark captured',
+            direct: 'Direct',
+            search: 'Search',
+            social: 'Social',
+            other: 'Other',
+        };
+
+        var renderTable = function (tbodyId, items) {
+            var tbody = document.getElementById(tbodyId);
+            if (!tbody) return;
+            tbody.textContent = '';
+            if (!Array.isArray(items) || items.length === 0) {
+                var emptyRow = document.createElement('tr');
+                var emptyCell = document.createElement('td');
+                emptyCell.className = 'small text-muted';
+                emptyCell.textContent = 'No data yet.';
+                emptyRow.appendChild(emptyCell);
+                tbody.appendChild(emptyRow);
+                return;
+            }
+            items.forEach(function (item) {
+                var tr = document.createElement('tr');
+                var tdLabel = document.createElement('td');
+                tdLabel.className = 'small text-break';
+                tdLabel.textContent = LABELS[item.label] || String(item.label || '');
+                var tdCount = document.createElement('td');
+                tdCount.className = 'small fw-bold text-end text-nowrap';
+                tdCount.textContent = String(item.count || 0);
+                tr.appendChild(tdLabel);
+                tr.appendChild(tdCount);
+                tbody.appendChild(tr);
+            });
+        };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var canvas = document.getElementById('trafficChart');
+            var filter = document.getElementById('traffic-filter');
+            if (!canvas || typeof Chart === 'undefined') return;
+            var ctx = canvas.getContext('2d');
+            var chart;
+
+            var updatePanel = function (payload) {
+                var totalVisits = payload.totalUniqueVisits || 0;
+                var summary = payload.summary || {};
+                var totalViews = summary.totalPageViews || 0;
+                var totalClicks = summary.totalClicks || 0;
+                var clickTotals = payload.clickTotals || {};
+
+                var setText = function (id, val) {
+                    var el = document.getElementById(id);
+                    if (el) el.textContent = String(val);
+                };
+                setText('analyticsTotalVisits', totalVisits);
+                setText('analyticsTotalViews', totalViews);
+                setText('analyticsTotalClicks', totalClicks);
+                setText('analyticsReportOpens', clickTotals.report_swarm_open || 0);
+
+                var visitsByDay = payload.dailyUniqueVisits || {};
+                var viewsByDay = summary.dailyPageViews || {};
+                var dateSet = {};
+                Object.keys(visitsByDay).forEach(function (d) { dateSet[d] = true; });
+                Object.keys(viewsByDay).forEach(function (d) { dateSet[d] = true; });
+                var dates = Object.keys(dateSet).sort();
+                var visitCounts = dates.map(function (d) { return visitsByDay[d] || 0; });
+                var viewCounts = dates.map(function (d) { return viewsByDay[d] || 0; });
+
+                if (chart) {
+                    chart.data.labels = dates;
+                    chart.data.datasets[0].data = visitCounts;
+                    chart.data.datasets[1].data = viewCounts;
+                    chart.update();
+                } else {
+                    chart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: dates,
+                            datasets: [
+                                {
+                                    label: 'Unique Visitors',
+                                    data: visitCounts,
+                                    backgroundColor: 'rgba(241, 196, 15, 0.12)',
+                                    borderColor: 'rgba(243, 156, 18, 1)',
+                                    borderWidth: 3,
+                                    fill: true,
+                                    tension: 0.35,
+                                    pointRadius: 3,
+                                },
+                                {
+                                    label: 'Page Views',
+                                    data: viewCounts,
+                                    backgroundColor: 'rgba(13, 110, 253, 0.08)',
+                                    borderColor: 'rgba(13, 110, 253, 0.9)',
+                                    borderWidth: 2,
+                                    fill: true,
+                                    tension: 0.35,
+                                    pointRadius: 3,
+                                },
+                            ],
+                        },
+                        options: {
+                            responsive: true,
+                            scales: {
+                                y: {
+                                    beginAtZero: true,
+                                    ticks: { precision: 0, color: '#6c757d' },
+                                },
+                                x: {
+                                    grid: { display: false },
+                                    ticks: { color: '#6c757d' },
+                                },
+                            },
+                        },
+                    });
+                }
+
+                renderTable('analyticsPagesBody', summary.pages);
+                renderTable('analyticsPublicClicksBody', payload.publicClicks);
+                renderTable('analyticsCollectorClicksBody', payload.collectorClicks);
+                renderTable('analyticsReferrersBody', summary.referrers);
+                renderTable('analyticsCountriesBody', summary.countries);
+                renderTable('analyticsRegionsBody', summary.regions);
+                renderTable('analyticsCitiesBody', summary.cities);
+                renderTable('analyticsISPsBody', summary.isps);
+
+                var geoNotice = document.getElementById('analyticsGeoNotice');
+                if (geoNotice) {
+                    var hasGeo =
+                        (Array.isArray(summary.countries) && summary.countries.length > 0) ||
+                        (Array.isArray(summary.cities) && summary.cities.length > 0) ||
+                        (Array.isArray(summary.isps) && summary.isps.length > 0);
+                    geoNotice.style.display = !payload.geoIPConfigured && !hasGeo ? 'inline' : 'none';
+                }
+            };
+
+            var fetchAnalytics = function (range) {
+                fetch('/api/analytics?range=' + encodeURIComponent(range))
+                    .then(function (resp) {
+                        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                        return resp.json();
+                    })
+                    .then(updatePanel)
+                    .catch(function (err) {
+                        console.warn('Error fetching analytics:', err);
+                    });
+            };
+
+            fetchAnalytics('7d');
+
+            if (filter) {
+                filter.addEventListener('click', function (e) {
+                    var btn = e.target.closest('button[data-range]');
+                    if (!btn) return;
+                    filter.querySelectorAll('button').forEach(function (b) {
+                        b.classList.remove('active');
+                    });
+                    btn.classList.add('active');
+                    fetchAnalytics(btn.getAttribute('data-range'));
+                });
+            }
+        });
+    })();
+</script>
