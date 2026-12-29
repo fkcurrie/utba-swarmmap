@@ -36,10 +36,10 @@ func validateClubTermsURL(raw string) (string, error) {
 		return "", fmt.Errorf("club terms URL must be %d characters or fewer", maxClubTermsURLLen)
 	}
 	u, err := url.Parse(trimmed)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return "", fmt.Errorf("club terms URL must start with https://")
 	}
-	return trimmed, nil
+	return u.String(), nil
 }
 
 // processClubTermsFile reads a .txt/.md file into safe plain text or validates a PDF upload.
@@ -132,7 +132,7 @@ func (h *Handlers) OrgTermsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u, uErr := validateClubTermsURL(org.TermsURL); uErr == nil && u != "" {
-		http.Redirect(w, r, u, http.StatusSeeOther)
+		http.Redirect(w, r, u, http.StatusSeeOther) // #nosec G710 -- intentional redirect to validated https:// club terms URL
 		return
 	}
 	data := h.baseTemplateData(org.Name+" — Local Terms", h.getSession(r))
@@ -173,7 +173,7 @@ func (h *Handlers) UpdateClubSettingsHandler(w http.ResponseWriter, r *http.Requ
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxClubTermsUploadBytes+512<<10)
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if err := r.ParseMultipartForm(maxClubTermsUploadBytes + 512<<10); err != nil {
+		if err := r.ParseMultipartForm(maxClubTermsUploadBytes + 512<<10); err != nil { // #nosec G120 -- bounded by http.MaxBytesReader above
 			h.renderMessagePageWithStatus(w, http.StatusBadRequest, "Upload Too Large", "Club settings upload must be 2 MB or smaller.", "/collector_admin", "Back to Club Admin")
 			return
 		}

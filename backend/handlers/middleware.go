@@ -145,7 +145,7 @@ func (h *Handlers) VerifyCSRF(next http.Handler) http.Handler {
 		token := r.Header.Get("X-CSRF-Token")
 		if token == "" {
 			if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-				if err := r.ParseMultipartForm(maxBody); err != nil {
+				if err := r.ParseMultipartForm(maxBody); err != nil { // #nosec G120 -- bounded by http.MaxBytesReader above
 					slog.Debug("Error parsing multipart form in VerifyCSRF", "error", err)
 				}
 			} else if err := r.ParseForm(); err != nil {

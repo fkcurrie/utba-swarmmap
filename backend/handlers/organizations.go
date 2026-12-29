@@ -194,7 +194,7 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 	var termsFileHeader *multipart.FileHeader
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		r.Body = http.MaxBytesReader(w, r.Body, maxClubTermsUploadBytes+256<<10)
-		if err := r.ParseMultipartForm(maxClubTermsUploadBytes + 256<<10); err != nil {
+		if err := r.ParseMultipartForm(maxClubTermsUploadBytes + 256<<10); err != nil { // #nosec G120 -- bounded by http.MaxBytesReader above
 			h.jsonError(w, "Invalid form upload (max 2 MB)", http.StatusBadRequest)
 			return
 		}
