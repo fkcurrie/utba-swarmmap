@@ -256,6 +256,20 @@
                             <label for="orgWebsite" class="form-label fw-bold small text-uppercase">Club website (optional)</label>
                             <input type="url" class="form-control" id="orgWebsite" maxlength="200" placeholder="https://yourclub.org">
                         </div>
+                        <div class="col-12 border-top pt-3">
+                            <div class="fw-bold small text-uppercase mb-1">Local club terms or waiver <span class="text-muted fw-normal text-lowercase">(optional &mdash; you can add this later)</span></div>
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label for="orgTermsURL" class="form-label small mb-1">Link to your terms (https://)</label>
+                                    <input type="url" class="form-control form-control-sm" id="orgTermsURL" maxlength="300" placeholder="https://yourclub.org/swarm-terms">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="orgTermsFile" class="form-label small mb-1">Or upload a file</label>
+                                    <input type="file" class="form-control form-control-sm" id="orgTermsFile" accept=".pdf,.txt,.md">
+                                </div>
+                            </div>
+                            <div class="form-text small">PDF, .txt, or .md (max 2 MB), or an https:// link. Never sent for automatic photo checks.</div>
+                        </div>
 
                         <div class="col-12">
                             <div class="form-check">
@@ -586,6 +600,11 @@
                 : countrySelect.value.trim().toUpperCase();
 
             var turnstileField = form.querySelector('input[name="cf-turnstile-response"]');
+            var termsURLInput = document.getElementById('orgTermsURL');
+            var termsFileInput = document.getElementById('orgTermsFile');
+            var termsURLValue = termsURLInput ? termsURLInput.value.trim() : '';
+            var selectedTermsFile = termsFileInput && termsFileInput.files && termsFileInput.files[0];
+
             var payload = {
                 name: nameInput.value.trim(),
                 slug: slugInput.value.trim().toLowerCase(),
@@ -593,6 +612,7 @@
                 preferredCountry: selectedCountry,
                 requestLocalHosting: requestLocalRow.style.display !== 'none' && requestLocalCheckbox.checked,
                 website: document.getElementById('orgWebsite').value.trim(),
+                termsURL: termsURLValue,
                 disableGlobalAI: document.getElementById('orgDisableGlobalAI').checked,
                 contactEmail: document.getElementById('orgEmail').value.trim(),
                 lat: parseFloat(latInput.value),
@@ -602,11 +622,22 @@
             };
 
             try {
-                var resp = await fetch('/api/organizations/apply', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                });
+                var fetchOpts;
+                if (selectedTermsFile) {
+                    var formData = new FormData();
+                    Object.keys(payload).forEach(function (key) {
+                        formData.append(key, String(payload[key]));
+                    });
+                    formData.append('termsFile', selectedTermsFile);
+                    fetchOpts = { method: 'POST', body: formData };
+                } else {
+                    fetchOpts = {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    };
+                }
+                var resp = await fetch('/api/organizations/apply', fetchOpts);
                 var body = await resp.json().catch(function () {
                     return {};
                 });

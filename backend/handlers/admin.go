@@ -3,6 +3,7 @@
 package handlers
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -209,6 +210,10 @@ func (h *Handlers) RejectUserHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, adminRedirectTarget(session), http.StatusSeeOther)
 }
 
+type mediaDeleter interface {
+	DeleteMedia(ctx context.Context, rawURL string) error
+}
+
 func (h *Handlers) DeleteSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -220,6 +225,28 @@ func (h *Handlers) DeleteSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	if swarmID == "" {
 		http.Error(w, "Swarm ID required", http.StatusBadRequest)
 		return
+	}
+
+	// Best-effort cleanup of referenced GCS media objects before removing the document.
+	if deleter, ok := h.Store.(mediaDeleter); ok {
+		if allSwarms, getErr := h.Store.GetAllSwarms(r.Context()); getErr == nil {
+			for i := range allSwarms {
+				if allSwarms[i].ID != swarmID {
+					continue
+				}
+				for _, u := range allSwarms[i].ReportedMediaURLs {
+					if dErr := deleter.DeleteMedia(r.Context(), u); dErr != nil {
+						slog.Warn("Failed to delete swarm media object", "error", dErr, "swarmID", h.sanitize(swarmID)) // #nosec G706
+					}
+				}
+				for _, u := range allSwarms[i].CapturedMediaURLs {
+					if dErr := deleter.DeleteMedia(r.Context(), u); dErr != nil {
+						slog.Warn("Failed to delete swarm media object", "error", dErr, "swarmID", h.sanitize(swarmID)) // #nosec G706
+					}
+				}
+				break
+			}
+		}
 	}
 
 	if err := h.Store.DeleteSwarm(r.Context(), swarmID); err != nil {
@@ -323,6 +350,18 @@ func (h *Handlers) CollectorAdminHandler(w http.ResponseWriter, r *http.Request)
 	data := h.baseTemplateData("Collector Admin", session)
 	data["PendingUsers"] = pendingUsers
 	data["AllCollectors"] = allCollectors
+	data["SettingsSaved"] = r.URL.Query().Get("saved") == "1"
+	if h.OrgStore != nil && session.OrgID != "" {
+		if allOrgs, orgErr := h.OrgStore.ListOrganizations(r.Context()); orgErr == nil {
+			for i := range allOrgs {
+				if allOrgs[i].ID == session.OrgID {
+					data["Org"] = allOrgs[i]
+					data["OrgHasLocalTerms"] = orgHasLocalTerms(&allOrgs[i])
+					break
+				}
+			}
+		}
+	}
 	err = h.Templates.ExecuteTemplate(w, "collector_admin.html", data)
 	if err != nil {
 		slog.Error("Error executing collector admin template", "error", err)

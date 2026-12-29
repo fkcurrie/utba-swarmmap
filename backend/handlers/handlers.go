@@ -166,6 +166,7 @@ func (h *Handlers) MapHandler(w http.ResponseWriter, r *http.Request) {
 		if org, orgErr := h.OrgStore.GetOrganizationBySlug(r.Context(), slug); orgErr == nil && org != nil && org.Status == "verified" {
 			data["ActiveClubName"] = org.Name
 			data["ActiveClubSlug"] = org.Slug
+			data["ActiveClubHasTerms"] = orgHasLocalTerms(org)
 		}
 	}
 

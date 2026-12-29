@@ -57,6 +57,12 @@ func (h *Handlers) RegisterPageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if orgSlug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("org"))); orgSlug != "" {
 		data["SelectedOrgSlug"] = orgSlug
+		if h.OrgStore != nil {
+			if org, orgErr := h.OrgStore.GetOrganizationBySlug(r.Context(), orgSlug); orgErr == nil && org != nil && org.Status == "verified" && orgHasLocalTerms(org) {
+				data["SelectedOrgName"] = org.Name
+				data["SelectedOrgHasTerms"] = true
+			}
+		}
 	}
 	err := h.Templates.ExecuteTemplate(w, "register.html", data)
 	if err != nil {

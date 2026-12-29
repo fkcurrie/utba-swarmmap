@@ -1,27 +1,51 @@
 <!-- Copyright (c) 2026 Frank Currie (frank@sfle.ca) -->
 {{template "header.html" .}}
 
-<div class="container py-3 py-md-4">
+<div class="container py-3 py-md-4 pb-5">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <h1 class="h2 fw-bold mb-2">Terms of Service &amp; Liability Disclaimer</h1>
-            <p class="text-muted small mb-3">Applies to {{.Site.AppName}} &middot; Last updated: December 2026.</p>
+            <h1 class="h2 fw-bold mb-2">Terms of Use</h1>
+            <p class="text-muted small mb-4">Applies to {{.Site.AppName}} &middot; Last updated: December 2026.</p>
+
             <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body p-4">
-                    <h2 class="h5 fw-bold">1. Coordination Platform Only</h2>
-                    <p>This platform connects members of the public with independent local beekeepers and organisations willing to assess or collect honeybee swarms. {{.Site.AppName}} does not perform removals, employ collectors, or guarantee response times or outcomes.</p>
+                <div class="card-body p-4 p-md-5">
+                    <h2 class="h5 fw-bold">1. Who runs this site</h2>
+                    <p>{{.Site.AppName}} is an independent volunteer project run from Toronto, Ontario, Canada. It is not a registered company, charity, emergency service, or pest-control business. Read our <a href="/about">About page</a> for more background.</p>
+                    <p class="text-muted small">The source code is open source under the MIT licence. If a club runs its own self-hosted copy, that operator's own terms apply &mdash; not these.</p>
 
-                    <h2 class="h5 fw-bold mt-4">2. Emergencies &amp; Lookalike Species</h2>
-                    <p>If anyone is experiencing an allergic reaction or immediate medical emergency, contact your local emergency services immediately. Volunteer collectors generally handle accessible honeybee swarms only—not wasps, hornets, bumblebees, or structural colony removals.</p>
+                    <h2 class="h5 fw-bold mt-4">2. A directory, not a removal service</h2>
+                    <p>{{.Site.AppName}} helps members of the public reach local beekeeping clubs and volunteer swarm collectors. We do not employ collectors, vet their work, supervise removals, or guarantee that anyone will respond.</p>
+                    <p>{{.Site.AppName}} is free to use. If a caller and a collector agree to fuel costs or a private fee (for example, for a structural hive removal or cut-out), that agreement is strictly between them.</p>
 
-                    <h2 class="h5 fw-bold mt-4">3. Limitation of Liability</h2>
-                    <p>Use of this service and any interaction between reporters, landowners, and collectors is at the participants' own risk. To the fullest extent permitted by applicable law, {{.Site.AppName}} and its operators disclaim liability for injury, property damage, stings, or regulatory non-compliance.</p>
+                    <h2 class="h5 fw-bold mt-4">3. Emergencies and lookalike insects</h2>
+                    <p>If someone has been stung and shows signs of an allergic reaction, or there is immediate danger, call your local emergency number (<code>911</code>, <code>999</code>, <code>112</code>, <code>000</code>, or your local equivalent) right away.</p>
+                    <p>Volunteer collectors normally take accessible <strong>honeybee</strong> swarms only &mdash; not wasps, hornets, bumblebees, or bees nested inside walls, chimneys, or roofs.</p>
 
-                    <h2 class="h5 fw-bold mt-4">4. Acceptable Use</h2>
-                    <p>Do not submit false reports, unlawful content, malicious files, or automated spam. Contact <a href="mailto:{{.Site.ContactEmail}}">{{.Site.ContactEmail}}</a> with questions.</p>
+                    <h2 class="h5 fw-bold mt-4">4. If you report a swarm</h2>
+                    <p>Please give accurate details and only report locations where you live, own the property, or have permission to invite a collector. Keep children and pets well away from the cluster. If you are under 16, please ask a parent or guardian to submit the report or be present when a collector arrives.</p>
+                    <p>A collector will normally call to confirm before travelling. We may remove false or prank reports without notice.</p>
+
+                    <h2 class="h5 fw-bold mt-4">5. If you volunteer as a collector</h2>
+                    <p>You act independently, not as an employee or agent of {{.Site.AppName}}. You are responsible for your own protective gear, ladders, insurance, local beekeeping rules, and safety. Always confirm the species and site access with the caller before setting out.</p>
+
+                    <h2 class="h5 fw-bold mt-4">6. If you run a beekeeping club</h2>
+                    <p>Clubs are responsible for vetting and approving their own volunteer collectors, keeping member lists up to date, and handling disputes within their club. Individual clubs may also share their own local rules, waivers, or bee-health guidance on their club page.</p>
+
+                    <h2 class="h5 fw-bold mt-4">7. Photos, automatic checks, and acceptable use</h2>
+                    <p>When you upload a photo or video, you give us permission solely to show it to authorised local collectors and &mdash; unless the club turns the feature off &mdash; run an automated honeybee-versus-wasp check. Please avoid photographing identifiable bystanders or children where possible. Automated checks are hints only, never guaranteed identification.</p>
+                    <p>Do not submit hoax reports, spam, harassment, unlawful material, malicious files, or automated scraping. We may remove abusive content or suspend accounts or clubs that misuse the service.</p>
+
+                    <h2 class="h5 fw-bold mt-4">8. Risk, availability, and local sponsor listings</h2>
+                    <p>This free service is provided as is with no promise of continuous uptime. Everyone uses it and meets others at their own risk. To the extent allowed by law, {{.Site.AppName}} and its volunteer operator are not liable for stings, injury, property damage, missed calls, or breaches of local rules.</p>
+                    <p>Local clubs may display clearly labelled listings from beekeeping shops or bee services. We do not endorse or take responsibility for third-party businesses.</p>
+
+                    <h2 class="h5 fw-bold mt-4">9. Governing law, updates, and contact</h2>
+                    <p>These terms are governed by the laws of Ontario, Canada, without limiting any mandatory legal protections you must be given under the laws of the country where you live.</p>
+                    <p>We may update these terms as the service grows; the date at the top shows the latest revision. See our <a href="/privacy">Privacy Policy</a> for how personal data is handled, or email <a href="mailto:{{.Site.ContactEmail}}">{{.Site.ContactEmail}}</a> with questions.</p>
                 </div>
             </div>
-            <p class="small text-muted">Note: This summary is provided for operational transparency and does not constitute legal advice.</p>
+
+            <p class="small text-muted mb-0">This plain-English summary explains how the volunteer service works and is not formal legal advice.</p>
         </div>
     </div>
 </div>

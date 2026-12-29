@@ -5,12 +5,14 @@ package handlers
 import (
 	"encoding/json"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/mail"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/orgs"
@@ -168,6 +170,7 @@ type applyOrganizationRequest struct {
 	PreferredCountry    string              `json:"preferredCountry"`
 	RequestLocalHosting bool                `json:"requestLocalHosting"`
 	Website             string              `json:"website"`
+	TermsURL            string              `json:"termsURL"`
 	DisableGlobalAI     bool                `json:"disableGlobalAI"`
 	ContactEmail        string              `json:"contactEmail"`
 	Lat                 float64             `json:"lat"`
@@ -187,11 +190,45 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 		h.jsonError(w, "Organisation registry not configured", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req applyOrganizationRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.jsonError(w, "Invalid JSON payload", http.StatusBadRequest)
-		return
+	var termsFileHeader *multipart.FileHeader
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, maxClubTermsUploadBytes+256<<10)
+		if err := r.ParseMultipartForm(maxClubTermsUploadBytes + 256<<10); err != nil {
+			h.jsonError(w, "Invalid form upload (max 2 MB)", http.StatusBadRequest)
+			return
+		}
+		latVal, _ := strconv.ParseFloat(r.FormValue("lat"), 64)
+		lngVal, _ := strconv.ParseFloat(r.FormValue("lng"), 64)
+		radVal, _ := strconv.ParseFloat(r.FormValue("radiusKm"), 64)
+		req = applyOrganizationRequest{
+			Slug:                r.FormValue("slug"),
+			Name:                r.FormValue("name"),
+			OrgType:             r.FormValue("orgType"),
+			DataRegion:          r.FormValue("dataRegion"),
+			PreferredCountry:    r.FormValue("preferredCountry"),
+			RequestLocalHosting: r.FormValue("requestLocalHosting") == "true" || r.FormValue("requestLocalHosting") == "on",
+			Website:             r.FormValue("website"),
+			TermsURL:            r.FormValue("termsURL"),
+			DisableGlobalAI:     r.FormValue("disableGlobalAI") == "true" || r.FormValue("disableGlobalAI") == "on",
+			ContactEmail:        r.FormValue("contactEmail"),
+			Lat:                 latVal,
+			Lng:                 lngVal,
+			RadiusKm:            radVal,
+			Timezone:            r.FormValue("timezone"),
+			Locale:              r.FormValue("locale"),
+			UnitSystem:          r.FormValue("unitSystem"),
+			TurnstileToken:      r.FormValue("turnstileToken"),
+		}
+		if r.MultipartForm != nil && len(r.MultipartForm.File["termsFile"]) > 0 {
+			termsFileHeader = r.MultipartForm.File["termsFile"][0]
+		}
+	} else {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			h.jsonError(w, "Invalid JSON payload", http.StatusBadRequest)
+			return
+		}
 	}
 
 	if h.TurnstileVerifier != nil {
@@ -284,6 +321,40 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 		orgType = "Club"
 	}
 
+	termsURL, termsURLErr := validateClubTermsURL(req.TermsURL)
+	if termsURLErr != nil {
+		h.jsonError(w, termsURLErr.Error(), http.StatusBadRequest)
+		return
+	}
+	var termsText, termsFileName, termsDocURL string
+	var termsIsPDF bool
+	if termsFileHeader != nil {
+		var fErr error
+		termsText, termsFileName, termsIsPDF, fErr = processClubTermsFile(termsFileHeader)
+		if fErr != nil {
+			h.jsonError(w, fErr.Error(), http.StatusBadRequest)
+			return
+		}
+		if termsIsPDF {
+			if h.Store == nil {
+				h.jsonError(w, "Document storage unavailable — please provide an https:// link or upload a .txt/.md file instead", http.StatusServiceUnavailable)
+				return
+			}
+			upURL, upErr := h.uploadClubTermsPDF(r.Context(), slug, termsFileHeader)
+			if upErr != nil {
+				slog.Error("Failed to upload club terms PDF during onboarding", "error", upErr)
+				h.jsonError(w, "Failed to upload terms PDF", http.StatusInternalServerError)
+				return
+			}
+			termsDocURL = upURL
+		}
+		termsURL = ""
+	}
+	var termsUpdatedAt time.Time
+	if termsURL != "" || termsText != "" || termsDocURL != "" {
+		termsUpdatedAt = time.Now().UTC()
+	}
+
 	org := models.Organization{
 		ID:                  "org-" + uuid.NewString(),
 		Slug:                slug,
@@ -306,9 +377,14 @@ func (h *Handlers) ApplyOrganizationHandler(w http.ResponseWriter, r *http.Reque
 			Center:   models.GeoPoint{Lat: req.Lat, Lng: req.Lng},
 			RadiusKm: req.RadiusKm,
 		},
-		ContactEmail:  strings.ToLower(addr.Address),
-		IntakeConfig:  req.IntakeConfig,
-		SchemaVersion: 1,
+		ContactEmail:   strings.ToLower(addr.Address),
+		TermsURL:       termsURL,
+		TermsText:      termsText,
+		TermsFileName:  termsFileName,
+		TermsDocURL:    termsDocURL,
+		TermsUpdatedAt: termsUpdatedAt,
+		IntakeConfig:   req.IntakeConfig,
+		SchemaVersion:  1,
 	}
 	if err := h.OrgStore.UpsertOrganization(r.Context(), org); err != nil {
 		slog.Error("Failed to create pending organization", "error", err)

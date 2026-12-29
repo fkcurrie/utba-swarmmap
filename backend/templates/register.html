@@ -58,6 +58,12 @@
                                 </select>
                             </div>
                             {{end}}
+                            {{if .SelectedOrgHasTerms}}
+                            <div class="alert alert-light border small py-2 px-3 mb-4">
+                                Applying to <strong>{{if .SelectedOrgName}}{{.SelectedOrgName}}{{else}}{{.SelectedOrgSlug}}{{end}}</strong>?
+                                <a href="/c/{{.SelectedOrgSlug}}/terms" target="_blank" rel="noopener noreferrer" class="fw-bold text-decoration-none ms-1">Club terms &amp; waiver &rarr;</a>
+                            </div>
+                            {{end}}
                             <button type="button" class="btn btn-primary w-100 py-3 shadow-sm" onclick="nextStep(2)">Next: Experience Details</button>
                         </div>
 
