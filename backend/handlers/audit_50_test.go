@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/models"
+	"github.com/fkcurrie/utba-swarmmap/service"
 )
 
 func TestFeedbackPromptSanitizesCaseInsensitiveDelimiters(t *testing.T) {
@@ -59,7 +60,7 @@ func TestResetPasswordGetRejectsExpiredToken(t *testing.T) {
 			},
 		},
 	}
-	h := &Handlers{Store: ms, Templates: tmpl}
+	h := &Handlers{Store: ms, SwarmService: service.NewSwarmService(ms), Templates: tmpl}
 	req := httptest.NewRequest(http.MethodGet, "/auth/reset-password?token=expired-tok", nil)
 	rr := httptest.NewRecorder()
 	h.ResetPasswordHandler(rr, req)
@@ -114,5 +115,40 @@ func TestPlatformConsoleCountsAndActiveKillSwitchBanner(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("expected /platform HTML to contain %q", want)
 		}
+	}
+}
+
+func TestSwarmListEscapesMediaJSONWithoutZgotmplZ(t *testing.T) {
+	tmpl, err := template.ParseGlob("../templates/*.html")
+	if err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+	ms := &MockStore{
+		Swarms: []models.SwarmReport{
+			{
+				ID:                  "sw-media",
+				Status:              "Reported",
+				DisplayStatus:       "Reported",
+				NearestIntersection: "King & Bay",
+				ReportedTimestamp:   time.Now().UTC(),
+				ReportedMediaURLs:   []string{"https://storage.googleapis.com/bucket/a.png?x=1&y=2"},
+			},
+		},
+	}
+	h := &Handlers{Store: ms, SwarmService: service.NewSwarmService(ms), Templates: tmpl}
+	req := httptest.NewRequest(http.MethodGet, "/swarmlist", nil)
+	req = req.WithContext(context.WithValue(req.Context(), SessionContextKey, &models.Session{
+		UserID: "u1",
+		Role:   "site_admin",
+	}))
+	rr := httptest.NewRecorder()
+	h.SwarmListHandler(rr, req)
+
+	body := rr.Body.String()
+	if strings.Contains(body, "ZgotmplZ") {
+		t.Fatal("swarmlist HTML contained #ZgotmplZ")
+	}
+	if !strings.Contains(body, "data-media-items=") {
+		t.Fatal("expected safe data-media-items attribute on swarmlist")
 	}
 }
