@@ -133,70 +133,59 @@
                     </div>
                     <div class="card-body px-4">
                         {{if .AssignedSwarms}}
-                            <div class="table-responsive">
-                                <table class="table table-hover align-middle responsive-card-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Location</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Update</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {{range .AssignedSwarms}}
-                                        <tr>
-                                            <td data-label="Location">
-                                                <span class="fw-bold d-block text-dark">{{.NearestIntersection}}</span>
-                                                <small class="text-muted d-block">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</small>
-                                                {{if .ReporterPhone}}
-                                                <small class="text-muted d-block mt-1"><i class="fa-solid fa-phone me-1"></i>{{.ReporterPhone}} &middot; Confirm by phone before heading out</small>
-                                                {{end}}
-                                                {{if .PossibleDuplicate}}
-                                                <span class="badge bg-warning-subtle text-warning-emphasis mt-1">Possible duplicate</span>
-                                                {{end}}
-                                            </td>
-                                            <td data-label="Status">
-                                                <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1">
-                                                    {{.Status}}
-                                                </span>
-                                            </td>
-                                            <td class="text-end" data-label="Update">
-                                                {{if or (eq .Status "Reported") (eq .Status "Claimed")}}
-                                                    <form method="POST" action="/update_swarm_status" class="d-inline">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="id" value="{{.ID}}">
-                                                        <input type="hidden" name="status" value="Verified">
-                                                        <button type="submit" class="btn btn-sm btn-warning">Verify</button>
-                                                    </form>
-                                                {{else if eq .Status "Verified"}}
-                                                    <form method="POST" action="/update_swarm_status" class="d-inline">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="id" value="{{.ID}}">
-                                                        <input type="hidden" name="status" value="Captured">
-                                                        <button type="submit" class="btn btn-sm btn-success">Captured</button>
-                                                    </form>
-                                                {{else}}
-                                                    <i class="fa-solid fa-check-double text-success"></i>
-                                                {{end}}
-                                                {{if or (eq .Status "Reported") (eq .Status "Claimed") (eq .Status "Verified")}}
-                                                    <form method="POST" action="/assign_swarm" class="d-inline ms-1">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="swarmID" value="{{.ID}}">
-                                                        <input type="hidden" name="action" value="unassign">
-                                                        <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
-                                                    </form>
-                                                    <form method="POST" action="/update_swarm_status" class="d-inline ms-1">
-                                                        <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
-                                                        <input type="hidden" name="id" value="{{.ID}}">
-                                                        <input type="hidden" name="status" value="Spam">
-                                                        <button type="submit" class="btn btn-sm btn-outline-secondary">False alarm</button>
-                                                    </form>
-                                                {{end}}
-                                            </td>
-                                        </tr>
+                            <div class="list-group list-group-flush">
+                                {{range .AssignedSwarms}}
+                                <div class="list-group-item px-0 py-3">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div class="min-w-0">
+                                            <span class="fw-bold d-block text-dark">{{.NearestIntersection}}</span>
+                                            <small class="text-muted d-block">{{.ReportedTimestamp.Format "Jan 02, 15:04"}}</small>
+                                            {{if .ReporterPhone}}
+                                            <small class="text-muted d-block mt-1"><i class="fa-solid fa-phone me-1"></i>{{.ReporterPhone}} &middot; Confirm by phone before heading out</small>
+                                            {{end}}
+                                            {{if .PossibleDuplicate}}
+                                            <span class="badge bg-warning-subtle text-warning-emphasis mt-1">Possible duplicate</span>
+                                            {{end}}
+                                        </div>
+                                        <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1 text-nowrap">
+                                            {{.Status}}
+                                        </span>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        {{if or (eq .Status "Reported") (eq .Status "Claimed")}}
+                                            <form method="POST" action="/update_swarm_status" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                <input type="hidden" name="id" value="{{.ID}}">
+                                                <input type="hidden" name="status" value="Verified">
+                                                <button type="submit" class="btn btn-sm btn-warning">Verify</button>
+                                            </form>
+                                        {{else if eq .Status "Verified"}}
+                                            <form method="POST" action="/update_swarm_status" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                <input type="hidden" name="id" value="{{.ID}}">
+                                                <input type="hidden" name="status" value="Captured">
+                                                <button type="submit" class="btn btn-sm btn-success">Captured</button>
+                                            </form>
+                                        {{else}}
+                                            <i class="fa-solid fa-check-double text-success"></i>
                                         {{end}}
-                                    </tbody>
-                                </table>
+                                        {{if or (eq .Status "Reported") (eq .Status "Claimed") (eq .Status "Verified")}}
+                                            <form method="POST" action="/assign_swarm" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                <input type="hidden" name="swarmID" value="{{.ID}}">
+                                                <input type="hidden" name="action" value="unassign">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Unclaim</button>
+                                            </form>
+                                            <form method="POST" action="/update_swarm_status" class="d-inline">
+                                                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                                                <input type="hidden" name="id" value="{{.ID}}">
+                                                <input type="hidden" name="status" value="Spam">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary">False alarm</button>
+                                            </form>
+                                        {{end}}
+                                    </div>
+                                </div>
+                                {{end}}
                             </div>
                         {{else}}
                             <div class="text-center py-5">

@@ -18,8 +18,12 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// LoginPageHandler renders the login page.
-func (h *Handlers) LoginPageHandler(w http.ResponseWriter, _ *http.Request) {
+// LoginPageHandler renders the login page, redirecting signed-in users to /dashboard.
+func (h *Handlers) LoginPageHandler(w http.ResponseWriter, r *http.Request) {
+	if h.getSession(r) != nil {
+		http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
+		return
+	}
 	err := h.Templates.ExecuteTemplate(w, "login.html", h.baseTemplateData("Login", nil))
 	if err != nil {
 		slog.Error("Error rendering login page", "error", err)

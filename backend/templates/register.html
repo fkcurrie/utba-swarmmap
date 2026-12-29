@@ -85,11 +85,11 @@
 <script>
     function nextStep(step) {
         if (step === 2) {
-            // Basic validation for step 1
             const requiredFields = ['name', 'email', 'phone', 'location', 'password'];
             for (const field of requiredFields) {
-                if (!document.getElementById(field).value) {
-                    alert('Please fill in all contact information fields.');
+                const el = document.getElementById(field);
+                if (!el.checkValidity()) {
+                    el.reportValidity();
                     return;
                 }
             }
