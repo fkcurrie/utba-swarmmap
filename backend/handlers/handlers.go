@@ -162,6 +162,13 @@ func (h *Handlers) MapHandler(w http.ResponseWriter, r *http.Request) {
 	session := h.getSession(r)
 	data := h.baseTemplateData("Live Map", session)
 
+	if slug := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("org"))); slug != "" && h.OrgStore != nil {
+		if org, orgErr := h.OrgStore.GetOrganizationBySlug(r.Context(), slug); orgErr == nil && org != nil && org.Status == "verified" {
+			data["ActiveClubName"] = org.Name
+			data["ActiveClubSlug"] = org.Slug
+		}
+	}
+
 	if _, err := r.Cookie("reporter_session"); err != nil {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "reporter_session",
