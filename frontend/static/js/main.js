@@ -48,10 +48,14 @@ document.addEventListener('DOMContentLoaded', function () {
         });
       } catch (e) {
         console.warn('Failed to initialize map:', e);
+        map = null;
+        mapElement.classList.remove('maplibregl-map', 'mapboxgl-map');
         mapElement.innerHTML = '';
         const errDiv = document.createElement('div');
-        errDiv.className = 'alert alert-danger m-3';
-        errDiv.textContent = `Interactive map unavailable: ${e && e.message ? e.message : String(e)}. You can still submit a swarm report using the button above.`;
+        errDiv.className = 'alert alert-warning m-3';
+        errDiv.setAttribute('role', 'status');
+        errDiv.textContent =
+          'Interactive map is unavailable in this browser. You can still submit a swarm report using the button above.';
         mapElement.appendChild(errDiv);
       }
     }
