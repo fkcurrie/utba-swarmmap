@@ -27,10 +27,15 @@ type SwarmReport struct {
 	AssignedCollectorID    string    `firestore:"assignedCollectorID,omitempty" json:"assignedCollectorID,omitempty"`
 	AssignedCollectorEmail string    `firestore:"assignedCollectorEmail,omitempty" json:"assignedCollectorEmail,omitempty"`
 	// Contact information for public reporters
-	ReporterName      string `firestore:"reporterName,omitempty" json:"reporterName,omitempty"`
-	ReporterEmail     string `firestore:"reporterEmail,omitempty" json:"reporterEmail,omitempty"`
-	ReporterPhone     string `firestore:"reporterPhone,omitempty" json:"reporterPhone,omitempty"`
-	ReporterSessionID string `firestore:"reporterSessionID,omitempty" json:"reporterSessionID,omitempty"` // To track public user's reports
+	ReporterName          string    `firestore:"reporterName,omitempty" json:"reporterName,omitempty"`
+	ReporterEmail         string    `firestore:"reporterEmail,omitempty" json:"reporterEmail,omitempty"`
+	ReporterEmailVerified bool      `firestore:"reporterEmailVerified,omitempty" json:"reporterEmailVerified,omitempty"`
+	EmailVerifyToken      string    `firestore:"emailVerifyToken,omitempty" json:"-"`
+	EmailVerifySentAt     time.Time `firestore:"emailVerifySentAt,omitempty" json:"-"`
+	ReporterPhone         string    `firestore:"reporterPhone,omitempty" json:"reporterPhone,omitempty"`
+	PhoneLineType         string    `firestore:"phoneLineType,omitempty" json:"phoneLineType,omitempty"`
+	PhoneVerified         bool      `firestore:"phoneVerified,omitempty" json:"phoneVerified,omitempty"`
+	ReporterSessionID     string    `firestore:"reporterSessionID,omitempty" json:"reporterSessionID,omitempty"` // To track public user's reports
 }
 
 // User defines the structure for swarm collectors and admins

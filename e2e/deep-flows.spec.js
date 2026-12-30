@@ -132,7 +132,7 @@ test.describe('Deep emulator flows', () => {
     const modal = page.locator('#reportSwarmModal');
     await expect(modal).toBeVisible();
     await modal.locator('#reporterName').fill('Double Tap Tester');
-    await modal.locator('#reporterPhone').fill('4165550191');
+    await modal.locator('#reporterPhone').fill('4165552191');
     await modal.locator('#intersection').fill('Yonge & Dundas');
     await modal.locator('#description').fill('Rapid double submit test');
 
@@ -211,7 +211,7 @@ test.describe('Deep emulator flows', () => {
     await expect(viewerModal).not.toBeVisible();
 
     await modal.locator('#reporterName').fill('Photo Upload Tester');
-    await modal.locator('#reporterPhone').fill('4165550192');
+    await modal.locator('#reporterPhone').fill('4165552192');
     await modal.locator('#intersection').fill('High Park & Bloor');
     await modal.locator('#description').fill('Unmocked GCS photo upload test');
     await modal.evaluate(() => {

@@ -993,6 +993,30 @@ document.addEventListener('DOMContentLoaded', function () {
           body: confirmFormData,
         });
 
+        if (confirmResponse.status === 428) {
+          const smsPayload = await confirmResponse.json().catch(() => ({}));
+          if (smsPayload.requiresSmsVerification) {
+            const smsBox = document.getElementById('smsVerifySection');
+            const smsLabel = document.getElementById('smsVerifyPhoneLabel');
+            const smsStatus = document.getElementById('smsVerifyStatus');
+            if (smsBox && smsLabel) {
+              smsLabel.textContent =
+                smsPayload.phoneE164 ||
+                document.getElementById('reporterPhone').value;
+              smsBox.style.display = 'block';
+              if (smsStatus) {
+                smsStatus.textContent =
+                  'Tap "Send code" to receive a one-time SMS, confirm it, then press Submit Report again.';
+              }
+            }
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.innerHTML = originalBtnText;
+            }
+            return;
+          }
+        }
+
         if (!confirmResponse.ok) {
           throw new Error(
             await extractErrorMessage(
@@ -1284,6 +1308,58 @@ document.addEventListener('DOMContentLoaded', function () {
         sendAnalyticsEvent('click', 'club_setup_submit'),
       );
     }
+  })();
+
+  (function wireAdaptiveSmsVerify() {
+    const sendBtn = document.getElementById('sendSmsCodeBtn');
+    const checkBtn = document.getElementById('checkSmsCodeBtn');
+    const codeInput = document.getElementById('smsVerifyCodeInput');
+    const phoneInput = document.getElementById('reporterPhone');
+    const statusEl = document.getElementById('smsVerifyStatus');
+    if (!sendBtn || !checkBtn || !codeInput || !phoneInput || !statusEl) return;
+
+    sendBtn.addEventListener('click', async () => {
+      sendBtn.disabled = true;
+      statusEl.textContent = 'Sending code…';
+      try {
+        const resp = await fetch('/api/verify/sms/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: phoneInput.value }),
+        });
+        const body = await resp.json().catch(() => ({}));
+        statusEl.textContent = resp.ok
+          ? 'Code sent — enter it above and tap Confirm code.'
+          : body.error || 'Could not send verification code.';
+      } catch {
+        statusEl.textContent = 'Network error sending verification code.';
+      } finally {
+        sendBtn.disabled = false;
+      }
+    });
+
+    checkBtn.addEventListener('click', async () => {
+      checkBtn.disabled = true;
+      statusEl.textContent = 'Checking code…';
+      try {
+        const resp = await fetch('/api/verify/sms/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: phoneInput.value,
+            code: codeInput.value,
+          }),
+        });
+        const body = await resp.json().catch(() => ({}));
+        statusEl.textContent = resp.ok
+          ? 'Phone confirmed! Tap Submit Report to finish.'
+          : body.error || 'Incorrect verification code.';
+      } catch {
+        statusEl.textContent = 'Network error checking verification code.';
+      } finally {
+        checkBtn.disabled = false;
+      }
+    });
   })();
 });
 

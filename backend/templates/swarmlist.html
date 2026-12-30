@@ -41,6 +41,15 @@
                                     {{if .PossibleDuplicate}}
                                     <span class="badge bg-warning-subtle text-warning-emphasis d-block mt-1">Possible duplicate</span>
                                     {{end}}
+                                    {{if .ReporterEmailVerified}}
+                                    <span class="badge bg-success-subtle text-success d-block mt-1">Email verified</span>
+                                    {{end}}
+                                    {{if .PhoneVerified}}
+                                    <span class="badge bg-success-subtle text-success d-block mt-1">Phone verified</span>
+                                    {{end}}
+                                    {{if or (eq .PhoneLineType "voip") (eq .PhoneLineType "nonFixedVoip") (eq .PhoneLineType "fixedVoip")}}
+                                    <span class="badge bg-warning-subtle text-warning-emphasis d-block mt-1">VoIP &mdash; call first</span>
+                                    {{end}}
                                 </td>
                                 <td data-label="Location">
                                     <span class="fw-bold d-block">{{.NearestIntersection}}</span>

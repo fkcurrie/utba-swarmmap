@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/firestore"
+	"github.com/fkcurrie/utba-swarmmap/contactcheck"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/orgs"
 	"github.com/fkcurrie/utba-swarmmap/store"
@@ -205,6 +206,24 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		h.jsonError(w, "One or more fields exceed the maximum allowed length", http.StatusBadRequest)
 		return
 	}
+
+	// Offline validation: libphonenumber numbering plan + junk/fictional filter + email syntax/disposable/MX.
+	phoneE164 := ""
+	if reporterPhone != "" {
+		validatedPhone, pErr := contactcheck.ValidatePhone(reporterPhone, phoneRegionHint(r, ""))
+		if pErr != nil {
+			h.jsonError(w, pErr.Error(), http.StatusBadRequest)
+			return
+		}
+		phoneE164 = validatedPhone
+		reporterPhone = validatedPhone
+	}
+	if reporterEmail != "" {
+		if eErr := contactcheck.ValidateEmail(r.Context(), reporterEmail, h.EmailMXResolver); eErr != nil {
+			h.jsonError(w, eErr.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	// Derive reporterSessionID strictly from the HttpOnly cookie so callers cannot
 	// inject fake reports into another visitor's session.
 	reporterSessionID := ""
@@ -277,6 +296,41 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Optional carrier lookup (Twilio Lookup v2) to reject dead numbers & flag VoIP lines.
+	phoneLineType := ""
+	if h.PhoneLookup != nil && phoneE164 != "" {
+		lookupRes, lErr := h.PhoneLookup.Lookup(r.Context(), phoneE164)
+		if lErr != nil {
+			slog.Warn("Phone lookup unavailable; proceeding without carrier check", "error", lErr)
+		} else {
+			if !lookupRes.Valid {
+				h.jsonError(w, "That phone number does not appear to be active. Please double-check it.", http.StatusBadRequest)
+				return
+			}
+			phoneLineType = lookupRes.LineType
+		}
+	}
+
+	phoneVerified := phoneE164 != "" && h.isPhoneCookieVerified(r, phoneE164, now)
+	hasMedia := len(mediaURLs) > 0 || (form != nil && len(form.File) > 0)
+	if h.SMSVerifier != nil && phoneE164 != "" && shouldRequireSMS(hasMedia, phoneLineType, possibleDuplicate) && !phoneVerified {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusPreconditionRequired)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":                   "Quick SMS verification required for this report. We will text a one-time code to confirm your number.",
+			"requiresSmsVerification": true,
+			"phoneE164":               phoneE164,
+		})
+		return
+	}
+
+	emailVerifyToken := ""
+	var emailVerifySentAt time.Time
+	if reporterEmail != "" && h.EmailSender != nil {
+		emailVerifyToken = uuid.NewString()
+		emailVerifySentAt = now
+	}
+
 	report := models.SwarmReport{
 		ID:                   swarmID,
 		OrgID:                matchedOrgID,
@@ -294,7 +348,11 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 		ReportedMediaURLs:    mediaURLs,
 		ReporterName:         reporterName,
 		ReporterEmail:        reporterEmail,
+		EmailVerifyToken:     emailVerifyToken,
+		EmailVerifySentAt:    emailVerifySentAt,
 		ReporterPhone:        reporterPhone,
+		PhoneLineType:        phoneLineType,
+		PhoneVerified:        phoneVerified,
 		ReporterSessionID:    reporterSessionID,
 	}
 
@@ -312,6 +370,12 @@ func (h *Handlers) ConfirmSwarmHandler(w http.ResponseWriter, r *http.Request) {
 	if h.AggregateStore != nil && shareStats && geohash4 != "" {
 		if aggErr := h.AggregateStore.IncrementSwarmAggregate(r.Context(), now.Format("2006-01-02"), geohash4, "reported"); aggErr != nil {
 			slog.Warn("Failed to increment swarm aggregate", "error", aggErr)
+		}
+	}
+	if h.EmailSender != nil && reporterEmail != "" && emailVerifyToken != "" {
+		verifyURL := h.buildSwarmEmailVerifyURL(r, emailVerifyToken)
+		if mailErr := h.EmailSender.SendVerificationEmail(r.Context(), reporterEmail, h.effectiveSiteConfig().AppName, verifyURL); mailErr != nil {
+			slog.Warn("Failed to send reporter email verification link", "error", mailErr, "swarmID", h.sanitize(swarmID)) // #nosec G706
 		}
 	}
 

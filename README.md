@@ -199,6 +199,11 @@ Every `os.Getenv` / `getEnv` variable read by `backend/main.go` and `backend/han
 | `GEOAPIFY_API_KEY` | `""` | Optional Geoapify API key for geocoding fallback. |
 | `GEOIP_CITY_DB_PATH` | `""` | Optional path to an offline MaxMind GeoLite2 City `.mmdb` file for anonymous Country/Region/City counters (no raw IPs stored). |
 | `GEOIP_ASN_DB_PATH` | `""` | Optional path to an offline MaxMind GeoLite2 ASN `.mmdb` file for anonymous ISP counters (no raw IPs stored). |
+| `RESEND_API_KEY` | `""` | Optional Resend API key for 1-click reporter email confirmation links. |
+| `EMAIL_FROM` | `""` | Verified sender address used with `RESEND_API_KEY` (for example `noreply@beeswarmmap.org`). |
+| `TWILIO_ACCOUNT_SID` | `""` | Optional Twilio Account SID for carrier/line-type phone lookup (`voip` flagging and invalid-number checks). |
+| `TWILIO_AUTH_TOKEN` | `""` | Optional Twilio Auth Token paired with `TWILIO_ACCOUNT_SID`. |
+| `TWILIO_VERIFY_SERVICE_SID` | `""` | Optional Twilio Verify Service SID for adaptive SMS OTP checks on higher-risk reports (no photo, VoIP, or possible duplicate). |
 | `GITHUB_TOKEN` | `""` | Optional GitHub token used to file structured issues from in-app feedback. |
 | `GITHUB_REPO` | `fkcurrie/utba-swarmmap` | Repository where feedback issues are created. |
 | `GEMINI_PROJECT_ID` | `gca-gke-2025` | GCP project used for Vertex AI Gemini calls (via ADC / workload IAM). |

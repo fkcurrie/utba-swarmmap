@@ -43,10 +43,18 @@ func haversineMeters(lat1, lng1, lat2, lng2 float64) float64 {
 	return earthRadiusMeters * 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 }
 
+func phoneMatchKey(raw string) string {
+	d := normalisePhoneDigits(raw)
+	if len(d) == 11 && strings.HasPrefix(d, "1") {
+		return d[1:]
+	}
+	return d
+}
+
 // evaluateSwarmSpam checks recent reports for repeat phone flooding (hard limit)
 // and nearby active clusters reported within the last hour (soft warning flag).
 func evaluateSwarmSpam(existing []models.SwarmReport, phone string, lat, lng float64, now time.Time) (rateLimited bool, possibleDuplicate bool) {
-	digits := normalisePhoneDigits(phone)
+	digits := phoneMatchKey(phone)
 	phoneCount := 0
 	for _, s := range existing {
 		if s.ReportedTimestamp.IsZero() {
@@ -57,7 +65,7 @@ func evaluateSwarmSpam(existing []models.SwarmReport, phone string, lat, lng flo
 			continue
 		}
 		if len(digits) >= minPhoneDigits && age <= phoneThrottleWindow {
-			if normalisePhoneDigits(s.ReporterPhone) == digits {
+			if phoneMatchKey(s.ReporterPhone) == digits {
 				phoneCount++
 			}
 		}

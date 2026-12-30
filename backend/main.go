@@ -15,6 +15,7 @@ import (
 	"cloud.google.com/go/firestore"
 	"cloud.google.com/go/storage"
 	"github.com/fkcurrie/utba-swarmmap/analytics"
+	"github.com/fkcurrie/utba-swarmmap/contactcheck"
 	"github.com/fkcurrie/utba-swarmmap/handlers"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
@@ -262,6 +263,27 @@ func main() {
 		}
 	}
 
+	var phoneLookup contactcheck.PhoneLookupClient
+	var smsVerifier contactcheck.SMSVerifier
+	twilioSID := strings.TrimSpace(os.Getenv("TWILIO_ACCOUNT_SID"))
+	twilioToken := strings.TrimSpace(os.Getenv("TWILIO_AUTH_TOKEN"))
+	twilioVerifySID := strings.TrimSpace(os.Getenv("TWILIO_VERIFY_SERVICE_SID"))
+	if twilioSID != "" && twilioToken != "" {
+		phoneLookup = &contactcheck.TwilioLookupClient{AccountSID: twilioSID, AuthToken: twilioToken}
+		slog.Info("Twilio phone lookup enabled")
+		if twilioVerifySID != "" {
+			smsVerifier = &contactcheck.TwilioVerifyClient{AccountSID: twilioSID, AuthToken: twilioToken, ServiceSID: twilioVerifySID}
+			slog.Info("Twilio Verify adaptive SMS OTP enabled")
+		}
+	}
+	var emailSender contactcheck.EmailSender
+	resendKey := strings.TrimSpace(os.Getenv("RESEND_API_KEY"))
+	emailFrom := strings.TrimSpace(os.Getenv("EMAIL_FROM"))
+	if resendKey != "" && emailFrom != "" {
+		emailSender = &contactcheck.ResendEmailSender{APIKey: resendKey, From: emailFrom}
+		slog.Info("Reporter email verification enabled via Resend")
+	}
+
 	// Initialize handlers with dependencies
 	h := &handlers.Handlers{
 		Store:               dataStore,
@@ -270,6 +292,9 @@ func main() {
 		AggregateStore:      dataStore,
 		AnalyticsStore:      dataStore,
 		GeoIPResolver:       geoIPResolver,
+		PhoneLookup:         phoneLookup,
+		SMSVerifier:         smsVerifier,
+		EmailSender:         emailSender,
 		SwarmService:        swarmService,
 		LocationService:     locationService,
 		GitHubService:       &handlers.RealGitHubService{Client: &http.Client{Timeout: 10 * time.Second}},
@@ -367,6 +392,10 @@ func main() {
 	mux.HandleFunc("GET /auth", h.AuthHandler)
 	mux.Handle("POST /prepare_swarm", swarmSubmitLimiter(http.HandlerFunc(h.PrepareSwarmHandler)))
 	mux.Handle("POST /confirm_swarm", swarmSubmitLimiter(http.HandlerFunc(h.ConfirmSwarmHandler)))
+	mux.HandleFunc("GET /swarm/verify-email", h.VerifySwarmEmailHandler)
+	smsVerifyLimiter := handlers.NewRateLimitMiddleware(5, time.Minute)
+	mux.Handle("POST /api/verify/sms/send", smsVerifyLimiter(http.HandlerFunc(h.StartSMSVerifyHandler)))
+	mux.Handle("POST /api/verify/sms/check", smsVerifyLimiter(http.HandlerFunc(h.CheckSMSVerifyHandler)))
 	uploadSignLimiter := handlers.NewRateLimitMiddleware(20, time.Minute)
 	mux.Handle("POST /api/uploads/sign", uploadSignLimiter(http.HandlerFunc(h.SignUploadHandler)))
 	mediaClassifyLimiter := handlers.NewRateLimitMiddleware(10, time.Minute)
