@@ -111,10 +111,10 @@ func isTrivialSequence(digits string) bool {
 	asc, desc := true, true
 	for i := 1; i < len(digits); i++ {
 		d := int(digits[i]) - int(digits[i-1])
-		if d != 1 && !(digits[i-1] == '9' && digits[i] == '0') {
+		if d != 1 && (digits[i-1] != '9' || digits[i] != '0') {
 			asc = false
 		}
-		if d != -1 && !(digits[i-1] == '0' && digits[i] == '9') {
+		if d != -1 && (digits[i-1] != '0' || digits[i] != '9') {
 			desc = false
 		}
 	}
@@ -141,7 +141,7 @@ func isReservedNANPFictional(num *phonenumbers.PhoneNumber) bool {
 func ValidatePhone(raw, defaultRegion string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return "", errors.New("Please enter a phone number so a volunteer collector can confirm before travelling.")
+		return "", errors.New("please enter a phone number so a volunteer collector can confirm before travelling")
 	}
 	region := strings.ToUpper(strings.TrimSpace(defaultRegion))
 	if len(region) != 2 {
@@ -149,14 +149,14 @@ func ValidatePhone(raw, defaultRegion string) (string, error) {
 	}
 	num, err := phonenumbers.Parse(trimmed, region)
 	if err != nil {
-		return "", errors.New("That phone number does not look valid. Include your area code (or country code, e.g. +44).")
+		return "", errors.New("invalid phone number; include your area code or country code (for example, +44)")
 	}
 	if !phonenumbers.IsValidNumber(num) {
-		return "", errors.New("That phone number does not match a valid numbering plan. Please double-check and include your area or country code.")
+		return "", errors.New("phone number does not match a valid numbering plan; include your area or country code")
 	}
 	nsn := phonenumbers.GetNationalSignificantNumber(num)
 	if isAllSameDigit(nsn) || isTrivialSequence(digitsOnly(nsn)) || isReservedNANPFictional(num) {
-		return "", errors.New("Please provide a real reachable phone number so a volunteer collector can confirm before travelling.")
+		return "", errors.New("please provide a real reachable phone number so a volunteer collector can confirm before travelling")
 	}
 	return phonenumbers.Format(num, phonenumbers.E164), nil
 }
@@ -185,22 +185,22 @@ func ValidateEmail(ctx context.Context, raw string, resolver MXResolver) error {
 		return nil // email is optional
 	}
 	if strings.ContainsAny(trimmed, " \t\r\n") {
-		return errors.New("Please enter a valid email address or leave the email field blank.")
+		return errors.New("please enter a valid email address or leave the email field blank")
 	}
 	parsed, err := mail.ParseAddress(trimmed)
 	if err != nil || parsed.Address != trimmed {
-		return errors.New("Please enter a valid email address or leave the email field blank.")
+		return errors.New("please enter a valid email address or leave the email field blank")
 	}
 	at := strings.LastIndexByte(trimmed, '@')
 	if at <= 0 || at >= len(trimmed)-1 {
-		return errors.New("Please enter a valid email address or leave the email field blank.")
+		return errors.New("please enter a valid email address or leave the email field blank")
 	}
 	domain := strings.ToLower(strings.TrimSpace(trimmed[at+1:]))
 	if !strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
-		return errors.New("Please check the domain part of your email address (for example, @gmail.com).")
+		return errors.New("please check the domain part of your email address (for example, @gmail.com)")
 	}
 	if isDisposableDomain(domain) {
-		return errors.New("Disposable email addresses are not accepted. Please use a regular email address or leave it blank.")
+		return errors.New("disposable email addresses are not accepted; use a regular email address or leave it blank")
 	}
 	if resolver == nil {
 		resolver = net.DefaultResolver
@@ -214,7 +214,7 @@ func ValidateEmail(ctx context.Context, raw string, resolver MXResolver) error {
 	}
 	var dnsErr *net.DNSError
 	if errors.As(mxErr, &dnsErr) && dnsErr.IsNotFound {
-		return fmt.Errorf("The email domain %q does not appear to accept email. Please check for typos.", domain)
+		return fmt.Errorf("email domain %q does not appear to accept email; please check for typos", domain)
 	}
 	// Fallback to A/AAAA check if no MX record was returned; fail open on timeouts/network errors.
 	if mxErr == nil && len(mxs) == 0 {
@@ -223,7 +223,7 @@ func ValidateEmail(ctx context.Context, raw string, resolver MXResolver) error {
 			return nil
 		}
 		if errors.As(hErr, &dnsErr) && dnsErr.IsNotFound {
-			return fmt.Errorf("The email domain %q does not appear to accept email. Please check for typos.", domain)
+			return fmt.Errorf("email domain %q does not appear to accept email; please check for typos", domain)
 		}
 	}
 	return nil
