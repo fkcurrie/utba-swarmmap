@@ -25,6 +25,14 @@ updates:
       npm-deps:
         patterns:
           - '*'
+  - package-ecosystem: npm
+    directory: /docs/site
+    schedule:
+      interval: weekly
+    groups:
+      docs-site-npm:
+        patterns:
+          - '*'
   - package-ecosystem: github-actions
     directory: /
     schedule:

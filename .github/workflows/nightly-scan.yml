@@ -38,8 +38,39 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
-      - name: Audit npm dependencies
-        run: npm ci && npm audit --audit-level=high
+      - name: Audit npm dependencies (root & docs/site)
+        run: |
+          npm ci && npm audit --audit-level=high
+          (cd docs/site && npm ci && npm audit --audit-level=high)
+
+  trivy-images:
+    name: Trivy Container Image Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build Candidate Images
+        run: |
+          cp -r frontend/static backend/static
+          docker build -t swarmmap-frontend:nightly ./frontend
+          docker build -t swarmmap-backend:nightly ./backend
+      - name: Trivy Image Scan — Backend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: swarmmap-backend:nightly
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Trivy Image Scan — Frontend (High/Critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: swarmmap-frontend:nightly
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          exit-code: '1'
 
   trivy-fs:
     name: Trivy Filesystem & Config Scan
@@ -70,3 +101,50 @@ jobs:
           chmod +x /tmp/opengrep
           /tmp/opengrep scan --config auto --severity ERROR \
             --exclude node_modules --exclude playwright-report --error .
+
+  report-status:
+    name: Open or Close Security Alert Issue
+    needs: [govulncheck, npm-audit, trivy-fs, trivy-images, opengrep]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Sync security-scan GitHub Issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GOVULN: ${{ needs.govulncheck.result }}
+          NPMAUDIT: ${{ needs.npm-audit.result }}
+          TRIVY_FS: ${{ needs.trivy-fs.result }}
+          TRIVY_IMG: ${{ needs.trivy-images.result }}
+          OPENGREP: ${{ needs.opengrep.result }}
+        run: |
+          set -euo pipefail
+          FAILED=""
+          for pair in \
+            "govulncheck:${GOVULN}" \
+            "npm-audit:${NPMAUDIT}" \
+            "trivy-fs:${TRIVY_FS}" \
+            "trivy-images:${TRIVY_IMG}" \
+            "opengrep:${OPENGREP}"; do
+            NAME="${pair%%:*}"
+            STATUS="${pair##*:}"
+            if [[ "$STATUS" != "success" ]]; then
+              FAILED="${FAILED}- \`${NAME}\`: **${STATUS}**"$'\n'
+            fi
+          done
+          EXISTING=$(gh issue list --repo "$REPO" --label security-scan --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [[ -n "$FAILED" ]]; then
+            BODY="Nightly security scan detected failures on \`main\`:"$'\n\n'"${FAILED}"$'\n'"Run: ${RUN_URL}"
+            if [[ -n "$EXISTING" ]]; then
+              gh issue comment "$EXISTING" --repo "$REPO" --body "$BODY"
+            else
+              gh label create security-scan --repo "$REPO" --color d73a4a --description "Automated nightly CVE and SAST alerts" 2>/dev/null || true
+              gh issue create --repo "$REPO" --title "Nightly security scan alert: CVEs or SAST findings" --label security-scan --body "$BODY"
+            fi
+          elif [[ -n "$EXISTING" ]]; then
+            gh issue close "$EXISTING" --repo "$REPO" --comment "All nightly security scans passed again: ${RUN_URL}"
+          fi
