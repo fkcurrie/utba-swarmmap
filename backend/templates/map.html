@@ -153,6 +153,16 @@
                             <div class="cf-turnstile" data-sitekey="{{.TurnstileSiteKey}}"></div>
                         </div>
                         {{end}}
+                        <div id="smsVerifySection" class="alert alert-warning border-0 mt-3 mb-0 small" style="display: none;" role="status" aria-live="polite">
+                            <p class="fw-bold mb-2"><i class="fa-solid fa-mobile-screen-button me-1" aria-hidden="true"></i> Quick SMS check required</p>
+                            <p class="mb-2">To prevent prank callouts, please confirm <strong id="smsVerifyPhoneLabel"></strong> with a one-time text code.</p>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button type="button" class="btn btn-sm btn-dark" id="sendSmsCodeBtn">Send code</button>
+                                <input type="text" class="form-control form-control-sm" id="smsVerifyCodeInput" inputmode="numeric" maxlength="10" placeholder="6-digit code" style="max-width: 140px;" aria-label="SMS verification code">
+                                <button type="button" class="btn btn-sm btn-success" id="checkSmsCodeBtn">Confirm code</button>
+                            </div>
+                            <div id="smsVerifyStatus" class="small mt-2 mb-0"></div>
+                        </div>
                     </form>
                 </div>
                 <div class="modal-footer border-0 p-4">

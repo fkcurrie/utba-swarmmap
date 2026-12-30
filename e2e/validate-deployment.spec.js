@@ -475,10 +475,10 @@ test('deployment validation - basic elements and assets', async ({
 
   await expect(modal).toHaveClass(/show/);
   await modal.locator('#reporterName').fill('Smoke Reporter');
-  await modal.locator('#reporterPhone').fill('4165550199');
+  await modal.locator('#reporterPhone').fill('4165552199');
   await modal.locator('#intersection').fill('Queen St & Yonge St');
   await modal.locator('#description').fill('Football-sized cluster');
-  await expect(modal.locator('#reporterPhone')).toHaveValue('4165550199');
+  await expect(modal.locator('#reporterPhone')).toHaveValue('4165552199');
   await submitBtn.scrollIntoViewIfNeeded();
   await expect(submitBtn).toBeEnabled();
   await submitBtn.click();

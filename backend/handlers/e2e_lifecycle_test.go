@@ -139,6 +139,10 @@ func (m *e2eMemoryStore) applySwarmUpdates(s *models.SwarmReport, updates []fire
 			s.BeekeeperNotes, _ = u.Value.(string)
 		case "lastUpdatedTimestamp":
 			s.LastUpdatedTimestamp, _ = u.Value.(time.Time)
+		case "reporterEmailVerified":
+			s.ReporterEmailVerified, _ = u.Value.(bool)
+		case "emailVerifyToken":
+			s.EmailVerifyToken, _ = u.Value.(string)
 		}
 	}
 }
@@ -475,7 +479,7 @@ func TestE2EFullMultiRoleLifecycleAndSouthAfricaOnboarding(t *testing.T) {
 		"longitude":     {"-79.3832"},
 		"intersection":  {"Queen St & Yonge St"},
 		"reporterName":  {"Jane Public"},
-		"reporterPhone": {"4165550101"},
+		"reporterPhone": {"4165552101"},
 	}
 	confReq := httptest.NewRequest(http.MethodPost, "/confirm_swarm", strings.NewReader(confirmForm.Encode()))
 	confReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")

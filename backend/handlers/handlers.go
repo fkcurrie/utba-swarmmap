@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fkcurrie/utba-swarmmap/analytics"
+	"github.com/fkcurrie/utba-swarmmap/contactcheck"
 	"github.com/fkcurrie/utba-swarmmap/models"
 	"github.com/fkcurrie/utba-swarmmap/service"
 	"github.com/fkcurrie/utba-swarmmap/store"
@@ -31,6 +32,10 @@ type Handlers struct {
 	AggregateStore      store.AggregateStorer
 	AnalyticsStore      AnalyticsStorer
 	GeoIPResolver       analytics.GeoIPResolver
+	EmailMXResolver     contactcheck.MXResolver
+	PhoneLookup         contactcheck.PhoneLookupClient
+	SMSVerifier         contactcheck.SMSVerifier
+	EmailSender         contactcheck.EmailSender
 	SwarmService        service.SwarmService
 	LocationService     LocationService
 	GitHubService       GitHubService

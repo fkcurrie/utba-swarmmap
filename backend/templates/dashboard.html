@@ -148,6 +148,15 @@
                                                 {{if .PossibleDuplicate}}
                                                 <span class="badge bg-warning-subtle text-warning-emphasis">Possible duplicate</span>
                                                 {{end}}
+                                                {{if .ReporterEmailVerified}}
+                                                <span class="badge bg-success-subtle text-success"><i class="fa-solid fa-envelope-circle-check me-1" aria-hidden="true"></i>Email verified</span>
+                                                {{end}}
+                                                {{if .PhoneVerified}}
+                                                <span class="badge bg-success-subtle text-success"><i class="fa-solid fa-shield-check me-1" aria-hidden="true"></i>Phone verified</span>
+                                                {{end}}
+                                                {{if or (eq .PhoneLineType "voip") (eq .PhoneLineType "nonFixedVoip") (eq .PhoneLineType "fixedVoip")}}
+                                                <span class="badge bg-warning-subtle text-warning-emphasis">VoIP &mdash; call first</span>
+                                                {{end}}
                                             </div>
                                         </div>
                                         <span class="badge {{if eq .Status "Reported"}}bg-danger-subtle text-danger{{else if eq .Status "Verified"}}bg-warning-subtle text-warning-emphasis{{else if eq .Status "Claimed"}}bg-info-subtle text-info-emphasis{{else if eq .Status "Captured"}}bg-success-subtle text-success{{else}}bg-secondary-subtle text-secondary{{end}} px-2 py-1 text-nowrap">
