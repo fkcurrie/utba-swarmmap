@@ -19,22 +19,22 @@
   },
   "homepage": "https://github.com/fkcurrie/utba-swarmmap#readme",
   "dependencies": {
-    "@fortawesome/fontawesome-free": "^6.7.2",
-    "bootstrap": "^5.3.3",
-    "chart.js": "^4.5.0"
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "bootstrap": "^5.3.9",
+    "chart.js": "^4.6.4"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@commitlint/cli": "^19.8.1",
-    "@commitlint/config-conventional": "^19.8.1",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.50.0",
+    "@playwright/test": "^1.66.1",
     "eslint": "^10.2.0",
-    "globals": "^17.4.0",
+    "globals": "^17.15.1",
     "htmlhint": "^1.9.2",
     "markdownlint-cli": "^0.50.1",
-    "prettier": "^3.8.1",
-    "stylelint": "^17.6.0",
-    "stylelint-config-standard": "^40.0.0"
+    "prettier": "^3.10.3",
+    "stylelint": "^18.3.0",
+    "stylelint-config-standard": "^41.1.0"
   }
 }
